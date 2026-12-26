@@ -48,6 +48,13 @@ Para cambiar de temática o sumar un país, se agregan o editan estos JSON. El c
 - **Revisarlas:** en la consola de Firebase (Firestore → `reports`) o en la app: tocar 5 veces la tarjeta "Tu ID" en Desafíos. La primera vez muestra el ID del teléfono; hay que crear en Firestore la colección `admins` con un documento cuyo ID sea ese. Desde ahí se marcan como resueltas o descartadas.
 - La notificación de mensajes nuevos es la función `avisarChat` (`functions/index.js`); se sube con `firebase deploy --only functions`.
 
+## Cuenta, bloqueos y reglas
+
+- **Eliminar la cuenta:** Perfil → «Eliminar mi cuenta» borra desde el teléfono todo lo del jugador (`deleteAccount` en `src/duel.js`), sin functions. Las denuncias se conservan. Si alguien lo pide por correo, hay que borrarlo a mano en la consola de Firebase (Authentication y Firestore, buscando por su ID).
+- **Bloquear y denunciar jugadores:** botón ⚑ en mensajes, solicitudes, buscador, grupos y equipos. Los bloqueos viven en `blocks/{quien bloquea}_{bloqueado}`; las reglas impiden que la persona bloqueada mande solicitudes, desafíos o invitaciones.
+- **Reglas de uso y privacidad:** `www/reglas.html` y `www/privacidad.html`. Se aceptan en la bienvenida o antes de chatear o crear un grupo o equipo.
+- **Probabilidades de los sobres:** `ODDS` en `www/js/game.js`; el mismo valor se usa para sortear y para mostrar.
+
 ## iPhone: secretos de GitHub para TestFlight
 
 Se cargan en Settings → Secrets and variables → Actions del repositorio.

@@ -12,5 +12,11 @@
     { "collectionGroup": "teams", "queryScope": "COLLECTION", "fields": [
       { "fieldPath": "wk", "order": "ASCENDING" }, { "fieldPath": "ws", "order": "DESCENDING" } ] }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    { "collectionGroup": "chat", "fieldPath": "u", "indexes": [
+      { "order": "ASCENDING", "queryScope": "COLLECTION" },
+      { "order": "DESCENDING", "queryScope": "COLLECTION" },
+      { "arrayConfig": "CONTAINS", "queryScope": "COLLECTION" },
+      { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" } ] }
+  ]
 }

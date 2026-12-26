@@ -195,12 +195,17 @@ const isMinor=()=>!save.byear||ageNow()<18;
 const chatMode=()=>{const c=save.chat||(isMinor()?"phrases":"free");return isMinor()&&c==="free"?"phrases":c};
 window.CHAT_MODE=()=>chatMode();
 function readYear(){const v=+(($("#by")||{}).value||0);if(!v){banner(T("yearPh"),"small bad");return false}save.byear=v;if(isMinor()&&save.chat==="free")save.chat="phrases";persist();return true}
+/* reglas de uso: se aceptan en la bienvenida o, si falta, antes de chatear o crear un grupo o equipo */
+const docHash=()=>LG==="es"?"":"#en";
+const rulesA=()=>`<a class="lnk" href="reglas.html${docHash()}">${T("rules")}</a>`,privA=()=>`<a class="lnk" href="privacidad.html${docHash()}">${T("privacy")}</a>`;
+let termsNext=null;
+function termsGate(next){if(save.terms)return false;termsNext=next;modal(`<h2>${T("rules")}</h2><p>${T("termsP")}</p><p>${rulesA()} · ${privA()}</p><button class="bigbtn gold" data-act="termsok">${T("termsOk")}</button><button class="bigbtn ghost" data-act="close">${T("cancel")}</button>`);return true}
 function onboarding(step){const dots=`<div class="dots">${[0,1,2,3,4].map(i=>`<i class="${i<=step?"on":""}"></i>`).join("")}</div>`;let h="";
   if(step===0)h=`${dots}<h2>${T("onbLangT")}</h2><p>${T("onbLangP")}</p><div class="opts">${LANGS.map(([k,n,f])=>`<button class="opt" data-act="lang" data-v="${k}" aria-pressed="${save.lang===k}"><span class="fl">${f}</span>${n}</button>`).join("")}</div><button class="bigbtn" data-act="onb" data-v="1">${T("next")}</button>`;
   if(step===1){const det=detectCountry();h=`${dots}<h2>${T("onbCountryT")}</h2><p>${T("onbCountryP")}</p><div class="opts">${COUNTRIES.map(([k,n,f])=>`<button class="opt" data-act="country" data-v="${k}" aria-pressed="${onbCountry===k}"><span class="fl">${f}</span>${n}${k===det?`<span class="pill g">${T("detected")}</span>`:""}</button>`).join("")}</div><button class="bigbtn" data-act="onb" data-v="2">${T("next")}</button>`}
   if(step===2)h=`${dots}<h2>${T("onbA11yT")}</h2><p>${T("onbA11yP")}</p>${a11yOpts()}<button class="bigbtn" data-act="onb" data-v="3">${T("next")}</button>`;
   if(step===3)h=`${dots}<h2>${T("onbAgeT")}</h2><p>${T("onbAgeP")}</p>${yearSel()}<div style="flex:1"></div><button class="bigbtn" data-act="onbage">${T("next")}</button>`;
-  if(step===4)h=`${dots}<h2>${T("onbNameT")}</h2><p>${T("onbNameP")}</p><input class="inp" id="nm" maxlength="14" placeholder="${T("namePh")}" value="${esc(save.name)}" autocomplete="off"><div style="flex:1"></div><button class="bigbtn" data-act="onbend">${IC("pelota")}${T("letsGo")}</button>`;
+  if(step===4)h=`${dots}<h2>${T("onbNameT")}</h2><p>${T("onbNameP")}</p><input class="inp" id="nm" maxlength="14" placeholder="${T("namePh")}" value="${esc(save.name)}" autocomplete="off"><div style="flex:1"></div><button class="bigbtn" data-act="onbend">${IC("pelota")}${T("letsGo")}</button><p class="note">${T("termsOnb",{r:rulesA(),p:privA()})}</p>`;
   $("#app").innerHTML=`<div class="onb">${h}</div>`;scrollTo(0,0);if(step===1){const s=document.querySelector(`[data-v="${onbCountry}"]`);if(s)s.scrollIntoView({block:"center"})}}
 const a11yOpts=()=>`<div class="opts">${[["cb","a11yCb"],["big","a11yBig"],["calm","a11yCalm"],["sound","a11ySound"],["vib","a11yVib"]].map(([k,l])=>`<button class="opt" data-act="a11y" data-v="${k}" aria-pressed="${!!save.a11y[k]}"><div>${T(l)}<small>${T(l+"D")}</small></div><span class="sw"></span></button>`).join("")}</div>`;
 
@@ -261,7 +266,7 @@ function challenges(){const done=save.lastDaily===today,c=cname(save.country||"A
   <div class="offer">${IC("estrella")}<div><b>${T("rankTotal")}</b></div><b style="margin-inline-start:auto;font-size:22px">${totalStars()}</b></div></div><p class="note">${T("rankSoon")}</p>`}
 let duelP=null;
 function loadDuel(){if(duelP)return duelP;duelLoading=true;return duelP=new Promise((res,rej)=>{const sc=document.createElement("script");sc.src="js/duel.js";sc.onerror=rej;
-  sc.onload=()=>{Duel.init(ONLINE.firebase).then(()=>{online=true;res();cloudStart();Duel.saveProfile({nick:save.name,cm:chatMode()});Duel.watchMine(list=>{duels=list;if(CHAT)chatSeenUpd();socialRefresh()});repFlush();if(new URLSearchParams(location.search).has("denuncias"))setTimeout(admOpen,800);socialInit();registerPush();smpLoad();Duel.watchInvites(liveInvited);
+  sc.onload=()=>{Duel.init(ONLINE.firebase).then(()=>{online=true;res();cloudStart();Duel.saveProfile({nick:save.name,cm:chatMode()});Duel.watchBlocks(l=>{blocked=l;blApply()});Duel.watchMine(list=>{duelsAll=list;blApply()});repFlush();if(new URLSearchParams(location.search).has("denuncias"))setTimeout(admOpen,800);socialInit();registerPush();smpLoad();Duel.watchInvites(liveInvited);
     const dl=new URLSearchParams(location.search).get("duelo");if(dl)Duel.join(dl,save.name).then(()=>Duel.get(dl)).then(d=>{if(d&&Duel.myTurn(d))turnPlay(d,false)}).catch(()=>{})}).catch(rej)};document.head.appendChild(sc)})}
 
 /* ===== progreso guardado con Google (src/duel.js: google, cloudLoad, cloudSave) =====
@@ -302,12 +307,12 @@ function duelBox(){if(!ONLINE.enabled)return `<div class="card" style="margin-to
 let CHAT=null;
 const chatPh=()=>L.chatPhrases||D.chat||[];
 const chatOk=d=>online&&window.Duel&&chatMode()!=="off"&&d&&d.players&&d.players.length===2&&friends.some(f=>f.ok&&d.players.includes(f.uid));
-const chatNew=d=>!!(d.lc&&d.lc.u!==Duel.me&&d.lc.t>((save.chatSeen||{})[d.id]||0));
+const chatNew=d=>!!(d.lc&&d.lc.u!==Duel.me&&!isBl(d.lc.u)&&d.lc.t>((save.chatSeen||{})[d.id]||0));
 function chatSeenUpd(){if(!CHAT)return;const d=CHAT.col==="groups"?groups.find(x=>x.id===CHAT.id):CHAT.col==="teams"?(team&&team.id===CHAT.id?team:null):duels.find(x=>x.id===CHAT.id);if(d&&d.lc){save.chatSeen=save.chatSeen||{};if((save.chatSeen[d.id]||0)<d.lc.t){save.chatSeen[d.id]=d.lc.t;persist()}}}
 function chatOpen(id){const d=duels.find(x=>x.id===id);if(!chatOk(d))return;
   const o=d.players.find(u=>u!==Duel.me);chatRoom("duels",id,(d.names||{})[o]||d.oname||"Rival")}
 /* sala de chat: duels, groups o teams (mismo formato de mensajes en {col}/{id}/chat) */
-function chatRoom(col,id,name,names){if(!online||!window.Duel||chatMode()==="off")return;chatClose();const free=chatMode()==="free";CHAT={col,id,msgs:null,un:null,name,names:names||null,last:0};
+function chatRoom(col,id,name,names){if(!online||!window.Duel||chatMode()==="off")return;if(termsGate(()=>chatRoom(col,id,name,names)))return;chatClose();const free=chatMode()==="free";CHAT={col,id,msgs:null,un:null,name,names:names||null,last:0};
   modal(`<div class="chat"><h2>💬 ${esc(name)}</h2><div class="chatlog" id="chatlog"><p class="note">${T("loading")}</p></div>
   <div class="chatph">${chatPh().map((p,k)=>`<button class="chip" data-act="chatph" data-v="${k}">${esc(p)}</button>`).join("")}</div>
   ${free?`<div class="chatin"><input class="inp" id="chatx" maxlength="120" placeholder="${T("chatHint")}" autocomplete="off"><button class="bigbtn sm" data-act="chatsend" aria-label="${T("chatSend")}">➤</button></div>`:`<p class="note">${T(isMinor()?"chatMinor":"chatPhrOnly")}</p>`}
@@ -317,7 +322,7 @@ function chatRoom(col,id,name,names){if(!online||!window.Duel||chatMode()==="off
 function chatClose(){if(CHAT&&CHAT.un)CHAT.un();CHAT=null}
 function chatDraw(){const box=$("#chatlog");if(!box||!CHAT)return;const l=CHAT.msgs,hid=save.chatHid||{};
   if(l===null){box.innerHTML=`<p class="note">${T("chatErr")}</p>`;return}
-  const rows=l.filter(m=>!hid[m.id]).map(m=>{const mine=m.u===Duel.me;let tx;
+  const rows=l.filter(m=>!hid[m.id]&&!isBl(m.u)).map(m=>{const mine=m.u===Duel.me;let tx;
     if(m.k!=null)tx=chatPh()[m.k];else if(m.x&&(mine||chatMode()==="free"))tx=Duel.cleanText(m.x);
     if(!tx)return "";
     return `<div class="cmsg ${mine?"me":""}"><span>${CHAT.names&&!mine?`<b class="cwho">${esc(CHAT.names[m.u]||"…")}</b>`:""}${esc(tx)}</span>${mine?"":`<button class="crep" data-act="chatrep" data-v="${m.id}" aria-label="${T("repMsg")}" title="${T("repMsg")}">⚑</button>`}</div>`}).join("");
@@ -326,9 +331,9 @@ function chatSend(m){if(!CHAT)return;const now=Date.now();if(now-CHAT.last<1200)
   if(m.x!=null){const i=$("#chatx");m.x=Duel.cleanText(m.x);if(!m.x)return;if(i)i.value=""}
   CHAT.last=now;sfx("kick");Duel.sendChat(CHAT.id,m,CHAT.col).catch(()=>banner(T("chatErr"),"small bad"))}
 function chatRep(mid){if(!CHAT||!CHAT.msgs)return;const m=CHAT.msgs.find(x=>x.id===mid);if(!m)return;
-  const tx=m.k!=null?chatPh()[m.k]:Duel.cleanText(m.x||"");
+  const tx=m.k!=null?chatPh()[m.k]:Duel.cleanText(m.x||"");PLS={uid:m.u,name:String(CHAT.names?CHAT.names[m.u]||"…":CHAT.name)};
   sheet(`<h2>⚑ ${T("repMsg")}</h2><p class="mut">${T("repMsgP",{n:esc(CHAT.name)})}</p><blockquote class="repq">${esc(tx||"")}</blockquote>
-  <button class="bigbtn" data-act="chatrepok" data-v="${mid}">${T("repSend")}</button><button class="bigbtn ghost" data-act="sheetx">${T("cancel")}</button>`)}
+  <button class="bigbtn" data-act="chatrepok" data-v="${mid}">${T("repSend")}</button><button class="bigbtn ghost" data-act="plblk">${T("plBlk")}</button><button class="bigbtn ghost" data-act="sheetx">${T("cancel")}</button>`)}
 function chatRepOk(mid){if(!CHAT||!CHAT.msgs)return;const m=CHAT.msgs.find(x=>x.id===mid);if(!m)return;
   save.chatHid=save.chatHid||{};save.chatHid[mid]=1;persist();sheetX();chatDraw();
   repSend({ty:{groups:"gchat",teams:"tchat"}[CHAT.col]||"chat",ref:mid,d:CHAT.id,who:m.u,x:m.x||"",k:m.k!=null?m.k:-1,nm:String(CHAT.names&&CHAT.names[m.u]||CHAT.name).slice(0,30)})}
@@ -371,25 +376,48 @@ function admOpen(){if(!online||!window.Duel)return banner(T("hOffline"),"small b
   modal(`<h2>Denuncias</h2><p class="note">${T("loading")}</p>`);
   Duel.isAdmin().then(ok=>{if(!ok)return modal(`<h2>Denuncias</h2><p>Esta pantalla es solo para quien administra el juego.</p><p class="mut">Para habilitar este teléfono, en la consola de Firebase andá a Firestore, creá la colección <b>admins</b> y agregá un documento con este ID:</p><p class="admid">${esc(Duel.me)}</p><button class="bigbtn" data-act="admcopy">Copiar ID</button><button class="bigbtn ghost" data-act="close">${T("close")}</button>`);
     return Duel.reports().then(l=>{ADM.l=l;admDraw()})}).catch(e=>modal(`<h2>Denuncias</h2><p>${esc(e.message)}</p><button class="bigbtn ghost" data-act="close">${T("close")}</button>`))}
-function admDraw(){const l=(ADM.l||[]).filter(r=>r.ty===ADM.tab&&(ADM.all||r.st==="new")),WHY=["Respuesta incorrecta","Más de una correcta","Desactualizada","Error de texto o traducción"];
+const admT=r=>r.ty==="q"?"q":"chat";
+function admDraw(){const l=(ADM.l||[]).filter(r=>admT(r)===ADM.tab&&(ADM.all||r.st==="new")),WHY=["Respuesta incorrecta","Más de una correcta","Desactualizada","Error de texto o traducción"];
   const fecha=t=>t?new Date(t).toLocaleString():"";let body="";
   if(ADM.tab==="q"){const g={};l.forEach(r=>{(g[r.ref]=g[r.ref]||[]).push(r)});
     body=Object.values(g).sort((a,b)=>b.length-a.length||b[0].t-a[0].t).map(rs=>{const r=rs[0];
       return `<div class="admit"><div class="admh"><b>${esc(r.ref)}</b><span class="pill">${rs.length} ${rs.length===1?"denuncia":"denuncias"}</span><small>${esc(r.lg||"")} · ${esc(r.md||"")}</small></div><p>${esc(r.qt||"")}</p>${r.ok?`<p class="admok">✓ ${esc(r.ok)}</p>`:""}${(r.opts||[]).length?`<small class="mut">${r.opts.map(esc).join(" · ")}</small>`:""}
       <ul>${rs.map(x=>`<li><b>${WHY[x.why]||"Otro"}</b>${x.nt?`: ${esc(x.nt)}`:""} <small>${fecha(x.t)}${x.st!=="new"?" · "+(x.st==="ok"?"resuelta":"descartada"):""}</small></li>`).join("")}</ul>
       ${rs.some(x=>x.st==="new")?`<div class="row2"><button class="bigbtn sm" data-act="admset" data-v="ok|${rs.map(x=>x.id).join(",")}">Resuelta</button><button class="bigbtn ghost sm" data-act="admset" data-v="no|${rs.map(x=>x.id).join(",")}">Descartar</button></div>`:""}</div>`}).join("")}
-  else body=l.map(r=>`<div class="admit"><div class="admh"><b>${esc(r.nm||"…")}</b><small>${fecha(r.t)}</small></div><p>“${esc(r.k>=0?(D.chat||[])[r.k]||"":r.x||"")}”</p><small class="mut">Jugador ${esc(r.who||"")} · duelo ${esc(r.d||"")}</small>
+  else body=l.map(r=>`<div class="admit"><div class="admh"><b>${esc(r.nm||"…")}</b><small>${fecha(r.t)}</small></div><p>${r.ty==="user"?"Denuncia al jugador":`“${esc(r.k>=0?(D.chat||[])[r.k]||"":r.x||"")}”`}</p><small class="mut">Jugador ${esc(r.who||"")}${r.d?` · ${{gchat:"grupo",tchat:"equipo"}[r.ty]||"duelo"} ${esc(r.d)}`:""}</small>
     ${r.st==="new"?`<div class="row2"><button class="bigbtn sm" data-act="admset" data-v="ok|${r.id}">Resuelta</button><button class="bigbtn ghost sm" data-act="admset" data-v="no|${r.id}">Descartar</button></div>`:`<small> · ${r.st==="ok"?"resuelta":"descartada"}</small>`}</div>`).join("");
-  const n=t=>(ADM.l||[]).filter(r=>r.ty===t&&r.st==="new").length;
+  const n=t=>(ADM.l||[]).filter(r=>admT(r)===t&&r.st==="new").length;
   modal(`<h2>Denuncias</h2><div class="evtabs"><button class="chip" data-act="admtab" data-v="q" aria-pressed="${ADM.tab==="q"}">Preguntas (${n("q")})</button><button class="chip" data-act="admtab" data-v="chat" aria-pressed="${ADM.tab==="chat"}">Chat (${n("chat")})</button></div>
   <label class="admall"><input type="checkbox" data-act="admall" ${ADM.all?"checked":""}> Ver también las ya revisadas</label><div class="adml">${body||`<p class="note">No hay denuncias pendientes.</p>`}</div><button class="bigbtn ghost" data-act="close">${T("close")}</button>`)}
 function admSet(v){const[st,ids]=v.split("|"),l=ids.split(",");Duel.reportSet(l,st).then(()=>{(ADM.l||[]).forEach(r=>{if(l.includes(r.id))r.st=st});admDraw()}).catch(e=>banner(e.message,"small bad"))}
+
+/* ===== opciones de un jugador: denunciar y bloquear (src/duel.js: block) =====
+   Lo que llega de gente bloqueada (mensajes, duelos, torneos, solicitudes, invitaciones) no se muestra. */
+let blocked=[],PLS=null,duelsAll=[],tourneysAll=[],friendsAll=[];
+const isBl=u=>blocked.some(b=>b.uid===u);
+const plBtn=(uid,name,cls)=>`<button class="${cls||"crep"}" data-act="pl" data-v="${esc(uid+"|"+(name||"…"))}" aria-label="${T("plOpts",{n:esc(name||"…")})}">⚑</button>`;
+function blApply(){duels=duelsAll.filter(d=>!(d.players||[]).some(isBl));tourneys=tourneysAll.filter(t=>!isBl(t.host));friends=friendsAll.filter(f=>!isBl(f.uid));if(frRes)frRes=frRes.filter(r=>!isBl(r.uid));if(CHAT){chatSeenUpd();if($("#chatlog")&&CHAT.msgs)chatDraw()}socialRefresh()}
+function plSheet(uid,name){PLS={uid,name};sheet(`<h2>${esc(name)}</h2><button class="bigbtn" data-act="plblk">${T("plBlk")}</button><button class="bigbtn ghost" data-act="plrep">⚑ ${T("plRep")}</button><button class="bigbtn ghost" data-act="sheetx">${T("cancel")}</button>`)}
+function plBlockAsk(){if(!PLS)return;sheet(`<h2>${T("plBlkT",{n:esc(PLS.name)})}</h2><p>${T("plBlkP")}</p><button class="bigbtn" data-act="plblkok">${T("plBlk")}</button><button class="bigbtn ghost" data-act="sheetx">${T("cancel")}</button>`)}
+function plBlock(btn){const p=PLS;if(!p||!online)return;btn.disabled=true;Duel.block(p.uid,p.name).then(()=>{if(!isBl(p.uid))blocked.push(p);sheetX();if(CHAT&&CHAT.col==="duels"){chatClose();closeModal()}else if($("#frdelm"))closeModal();blApply();banner(T("plBlkOk",{n:p.name}),"small good")}).catch(()=>{btn.disabled=false;banner(T("chatErr"),"small bad")})}
+function blkList(){modal(`<h2>${T("blkList")}</h2>${blocked.length?`<div class="list">${blocked.map(b=>`<div class="offer fr"><span class="frav">${esc(b.name.slice(0,2).toUpperCase())}</span><div><b>${esc(b.name)}</b></div><button class="bigbtn ghost sm" data-act="unblk" data-v="${esc(b.uid)}">${T("unblk")}</button></div>`).join("")}</div>`:`<p class="note" id="blkn">${T(online||!ONLINE.enabled?"blkNone":"loading")}</p>`}<button class="bigbtn ghost" data-act="close">${T("close")}</button>`);
+  if(!online&&ONLINE.enabled)loadDuel().then(()=>setTimeout(()=>{if($("#blkn"))blkList()},1200)).catch(()=>{const e=$("#blkn");if(e)e.textContent=T("hOffline")})}
+/* eliminar la cuenta: primero lo de la nube (src/duel.js: deleteAccount) y al final lo de este celular */
+async function delAcc(){const g=save.gAcc,cloud=ONLINE.enabled&&(g||save.fcode||duelP);
+  modal(`<h2>${T("delAcc")}</h2><p class="note">${T("delAccWait")}</p>`);
+  try{if(cloud){if(!navigator.onLine)throw new Error("offline");
+      await Promise.race([loadDuel(),new Promise((_,r)=>setTimeout(()=>r(new Error("offline")),20000))]);
+      online=false;delete save.gAcc;clearTimeout(cloudTm);cloudTm=null; // que nada vuelva a subir la partida mientras se borra
+      await Duel.deleteAccount()}
+    localStorage.removeItem(KEY);localStorage.removeItem(OLDKEY);location.reload()}
+  catch(e){console.warn("eliminar cuenta",e);if(window.Duel&&duelP&&Duel.me)online=true;if(g)save.gAcc=g;
+    modal(`<h2>${T("delAcc")}</h2><p>${T("delAccErr")}</p><button class="bigbtn" data-act="delacc">${T("retryB")}</button><button class="bigbtn ghost" data-act="close">${T("close")}</button>`)}}
 
 /* ===== amigos y torneos entre amigos (Firebase, src/duel.js) ===== */
 let friends=[],tourneys=[],frRes=null,TN=null,rivals=[];
 function socialInit(){Duel.profile(save.name,save.fcode).then(r=>{if(r.code){save.fcode=r.code;persist()}socialRefresh()}).catch(()=>{});
   Duel.recentRivals().then(l=>{rivals=l;socialRefresh()}).catch(()=>{});frLink();
-  Duel.watchFriends(l=>{friends=l;socialRefresh()});Duel.watchTourneys(l=>{tourneys=l;socialRefresh()});
+  Duel.watchFriends(l=>{friendsAll=l;blApply()});Duel.watchTourneys(l=>{tourneysAll=l;blApply()});
   Duel.watchGroups(l=>{groups=l;socialRefresh();if(GT&&$("#grview"))grDraw()});Duel.myTeam().then(teamWatch).catch(()=>{})}
 function socialRefresh(){const f=$("#frbox"),t=$("#tbox"),db=$("#duelbox");if(db)db.innerHTML=duelBox();if(f){const q=($("#frq")||{}).value||"",fo=document.activeElement&&document.activeElement.id==="frq";f.innerHTML=frBox();const i=$("#frq");if(i){i.value=q;if(fo)i.focus()}}if(t)t.innerHTML=tBox();const gb=$("#grbox"),tb=$("#tmbox");if(gb)gb.innerHTML=grBox();if(tb)tb.innerHTML=tmBox();weekPub()}
 function frBox(){if(!online)return `<p class="note">${T("loading")}</p>`;
@@ -398,21 +426,21 @@ function frBox(){if(!online)return `<p class="note">${T("loading")}</p>`;
   return `<div class="card frid" data-act="adm"><div><small>${T("frMyId")}</small><b>${Duel.code||save.fcode||"……"}</b></div><button class="bigbtn ghost sm" data-act="frcopy">${T("frCopy")}</button></div>
   <button class="bigbtn wa" data-act="frwa">${T("frWa")}</button>
   <div class="frs"><input class="inp" id="frq" maxlength="14" placeholder="${T("frSearchPh")}" autocomplete="off"><button class="bigbtn sm" data-act="frsearch">${T("frSearch")}</button></div>
-  <div id="frres">${frRes===null?"":frRes.length?`<div class="list">${frRes.map(r=>{const f=friends.find(x=>x.uid===r.uid);return `<div class="offer fr">${av(r.nick)}<div><b>${esc(r.nick)}</b><small>ID ${esc(r.code||"")}</small></div>${f?`<span class="pill">${T(f.ok?"frIsFriend":"frPending")}</span>`:`<button class="bigbtn sm" data-act="fradd" data-v="${r.uid}">${T("frAdd")}</button>`}</div>`}).join("")}</div>`:`<p class="note">${T("frNoRes")}</p>`}</div>
+  <div id="frres">${frRes===null?"":frRes.length?`<div class="list">${frRes.map(r=>{const f=friends.find(x=>x.uid===r.uid);return `<div class="offer fr">${av(r.nick)}<div><b>${esc(r.nick)}</b><small>ID ${esc(r.code||"")}</small></div>${f?`<span class="pill">${T(f.ok?"frIsFriend":"frPending")}</span>`:`<button class="bigbtn sm" data-act="fradd" data-v="${r.uid}">${T("frAdd")}</button>`}${plBtn(r.uid,r.nick)}</div>`}).join("")}</div>`:`<p class="note">${T("frNoRes")}</p>`}</div>
   ${frSugBox(av)}
-  ${req.length?`<div class="sub">${T("frReq")}</div><div class="list">${req.map(f=>`<div class="offer fr">${av(f.name)}<div><b>${esc(f.name)}</b><small>${T("frWants")}</small></div><button class="bigbtn sm" data-act="fracc" data-v="${f.id}">${T("frAccept")}</button><button class="bigbtn ghost sm x" data-act="frno" data-v="${f.id}" aria-label="${T("frDecline")}">✕</button></div>`).join("")}</div>`:""}
+  ${req.length?`<div class="sub">${T("frReq")}</div><div class="list">${req.map(f=>`<div class="offer fr frreq">${av(f.name)}<div><b>${esc(f.name)}</b><small>${T("frWants")}</small></div>${plBtn(f.uid,f.name)}<button class="bigbtn sm" data-act="fracc" data-v="${f.id}">${T("frAccept")}</button><button class="bigbtn ghost sm x" data-act="frno" data-v="${f.id}" aria-label="${T("frDecline")}">✕</button></div>`).join("")}</div>`:""}
   <div class="sub">${T("frList")} · ${ok.length}</div><div class="list">${ok.length?ok.map(f=>`<div class="offer fr">${av(f.name)}<div><b>${esc(f.name)}</b></div><button class="bigbtn sm" data-act="hchal" data-v="${f.uid}">⚔ ${T("hChalB")}</button><button class="bigbtn ghost sm x" data-act="frdel" data-v="${f.id}" aria-label="${T("frRemove")}">✕</button></div>`).join(""):`<p class="note">${T("frNone")}</p>`}
   ${sent.map(f=>`<div class="offer fr dim">${av(f.name)}<div><b>${esc(f.name)}</b><small>${T("frSentS")}</small></div><button class="bigbtn ghost sm x" data-act="frno" data-v="${f.id}" aria-label="${T("cancel")}">✕</button></div>`).join("")}</div>`}
 /* sugerencias de a quién agregar: rivales de partidos en vivo y duelos, y los que jugaron torneos con tus amigos.
    No se leen los contactos del teléfono: solo gente con la que ya cruzaste en el juego. */
-function frSug(){const me=Duel.me,known=new Set(friends.map(f=>f.uid).concat(me,save.frHide||[])),out=new Map();
+function frSug(){const me=Duel.me,known=new Set(friends.map(f=>f.uid).concat(me,save.frHide||[],blocked.map(b=>b.uid))),out=new Map();
   const add=(uid,name,why,w)=>{if(!uid||known.has(uid)||!name||name==="…")return;const c=out.get(uid);if(c){c.w+=w;return}out.set(uid,{uid,name,why,w})};
   rivals.forEach(r=>add(r.uid,r.name,T("frWhyLive"),3));
   duels.forEach(d=>{const o=(d.players||[]).find(u=>u!==me);if(o)add(o,(d.names||{})[o],T("frWhyDuel"),3)});
   tourneys.forEach(t=>{const h=(t.names||{})[t.host]||"…",fr=friends.some(f=>f.ok&&f.uid===t.host);(t.inv||[]).forEach(u=>add(u,(t.names||{})[u],u===t.host?T("frWhyTourney"):fr?T("frWhyFof",{n:h}):T("frWhyTourney"),2))});
   return [...out.values()].sort((a,b)=>b.w-a.w).slice(0,5)}
 function frSugBox(av){const l=frSug();if(!l.length)return "";
-  return `<div class="sub">${T("frSug")}</div><div class="list">${l.map(r=>`<div class="offer fr">${av(r.name)}<div><b>${esc(r.name)}</b><small>${esc(r.why)}</small></div><button class="bigbtn sm" data-act="frsugadd" data-v="${r.uid}">${T("frAdd")}</button><button class="bigbtn ghost sm x" data-act="frsughide" data-v="${r.uid}" aria-label="${T("frHide")}">✕</button></div>`).join("")}</div>`}
+  return `<div class="sub">${T("frSug")}</div><div class="list">${l.map(r=>`<div class="offer fr">${av(r.name)}<div><b>${esc(r.name)}</b><small>${esc(r.why)}</small></div><button class="bigbtn sm" data-act="frsugadd" data-v="${r.uid}">${T("frAdd")}</button><button class="bigbtn ghost sm x" data-act="frsughide" data-v="${r.uid}" aria-label="${T("frHide")}">✕</button>${plBtn(r.uid,r.name)}</div>`).join("")}</div>`}
 /* invitación por WhatsApp con tu ID; el link ?amigo=ID abre la app y ofrece agregarte */
 function frWa(){const c=Duel.code||save.fcode;if(!c)return;const url=(ONLINE.shareUrl||`https://${ONLINE.firebase.projectId}.web.app/`)+"?amigo="+c;
   window.open("https://wa.me/?text="+encodeURIComponent(T("frWaText",{c,u:url})),"_blank")}
@@ -438,7 +466,7 @@ function grCreate(btn){const name=(GN.name||"").trim()||T("grNamePh"),fr=friends
 function grView(id){const g=groups.find(x=>x.id===id);if(!g)return;GT={id,rows:null};grDraw();
   Duel.profiles(g.members).then(l=>{if(!GT||GT.id!==id)return;const wk=String(weekKey());GT.rows=g.members.map(u=>{const p=l.find(x=>x.uid===u);return {u,name:(p&&p.nick)||(g.names||{})[u]||"…",s:u===Duel.me?save.weekStars:p&&p.wk===wk?p.ws|0:0}}).sort((a,b)=>b.s-a.s||a.name.localeCompare(b.name));grDraw()}).catch(()=>{})}
 function grDraw(){if(!GT)return;const g=groups.find(x=>x.id===GT.id);if(!g)return closeModal();const own=g.owner===Duel.me,n=g.members.length;
-  const rows=GT.rows?GT.rows.map((r,k)=>`<div class="trow ${r.u===Duel.me?"me":""}"><span>${k<3&&r.s?["🥇","🥈","🥉"][k]:k+1}</span><b>${esc(r.name)}${r.u===g.owner?` <small class="pill">${T("grOwner")}</small>`:""}</b><i>${r.s} ★</i>${own&&r.u!==Duel.me?`<button class="lnk x" data-act="grkick" data-v="${r.u}" aria-label="${T("tmKick")}">✕</button>`:"<small></small>"}</div>`).join(""):`<p class="note">${T("loading")}</p>`;
+  const rows=GT.rows?GT.rows.map((r,k)=>`<div class="trow ${r.u===Duel.me?"me":""}"><span>${k<3&&r.s?["🥇","🥈","🥉"][k]:k+1}</span><b>${esc(r.name)}${r.u===g.owner?` <small class="pill">${T("grOwner")}</small>`:""}</b><i>${r.s} ★</i>${r.u!==Duel.me?`<span class="tmact">${own?`<button class="lnk x" data-act="grkick" data-v="${r.u}" aria-label="${T("tmKick")}">✕</button>`:""}${plBtn(r.u,r.name)}</span>`:"<small></small>"}</div>`).join(""):`<p class="note">${T("loading")}</p>`;
   modal(`<div id="grview"></div><span class="frav big grav">${esc(g.name.slice(0,2).toUpperCase())}</span><h2>${esc(g.name)}</h2><p class="mut">${T("grMembers",{n})}</p>
   <div class="sub">${T("grWeek")}</div><div class="ttable">${rows}</div>
   <div class="row2">${chatMode()!=="off"?`<button class="bigbtn" data-act="grchat" data-v="${g.id}">${T("grChat")}${chatNew(g)?` <i class="dot"></i>`:""}</button>`:""}<button class="bigbtn gold" data-act="grtour" data-v="${g.id}">${T("grTourney")}</button></div>
@@ -464,7 +492,7 @@ function tmBox(){if(!online)return `<p class="note">${T("loading")}</p>`;
   return `<p class="note">${T("tmNone")}</p><div class="row2"><button class="bigbtn gold" data-act="tmnew">${T("tmNew")}</button><button class="bigbtn ghost" data-act="tmrank">${T("tmRank")}</button></div>`}
 function tmView(){const t=team;if(!t)return closeModal();const cap=t.cap===Duel.me,wk=String(weekKey()),sc=t.sc||{},req=Object.entries(t.req||{});
   const rows=t.members.map(u=>({u,name:(t.names||{})[u]||"…",s:sc[u]&&sc[u].w===wk?sc[u].s|0:0})).sort((a,b)=>b.s-a.s||a.name.localeCompare(b.name))
-    .map((r,k)=>`<div class="trow ${r.u===Duel.me?"me":""}"><span>${k+1}</span><b>${esc(r.name)}${r.u===t.cap?` <small class="pill">🎖 ${T("tmCap")}</small>`:""}</b><i>${r.s} ★</i>${cap&&r.u!==Duel.me?`<span class="tmact"><button class="lnk" data-act="tmcapq" data-v="${r.u}" aria-label="${T("tmMakeCap")}" title="${T("tmMakeCap")}">🎖</button><button class="lnk x" data-act="tmkickq" data-v="${r.u}" aria-label="${T("tmKick")}">✕</button></span>`:"<small></small>"}</div>`).join("");
+    .map((r,k)=>`<div class="trow ${r.u===Duel.me?"me":""}"><span>${k+1}</span><b>${esc(r.name)}${r.u===t.cap?` <small class="pill">🎖 ${T("tmCap")}</small>`:""}</b><i>${r.s} ★</i>${r.u!==Duel.me?`<span class="tmact">${cap?`<button class="lnk" data-act="tmcapq" data-v="${r.u}" aria-label="${T("tmMakeCap")}" title="${T("tmMakeCap")}">🎖</button><button class="lnk x" data-act="tmkickq" data-v="${r.u}" aria-label="${T("tmKick")}">✕</button>`:""}${plBtn(r.u,r.name)}</span>`:"<small></small>"}</div>`).join("");
   modal(`<div id="tmview"></div><div class="crbig">${crestSVG(t.crest,t.name)}</div><h2>${esc(t.name)}</h2><p class="mut">${T("tmPts",{n:tmPts(t)})} · ${t.members.length}/20 · ${T(t.open?"tmOpenL":"tmClosedL")}</p>
   ${cap&&req.length?`<div class="sub">${T("tmReq")}</div><div class="list">${req.map(([u,n])=>`<div class="offer fr"><span class="frav">${esc(String(n).slice(0,2).toUpperCase())}</span><div><b>${esc(n)}</b></div><button class="bigbtn sm" data-act="tmacc" data-v="${u}">${T("frAccept")}</button><button class="bigbtn ghost sm x" data-act="tmdec" data-v="${u}" aria-label="${T("frDecline")}">✕</button></div>`).join("")}</div>`:""}
   <div class="sub">${T("grWeek")}</div><div class="ttable">${rows}</div>
@@ -662,12 +690,12 @@ function sedeEnd(win,r={}){const S=SEDE;G=null;clearInterval(tick);if(!S)return 
 
 /* ===== tienda ===== */
 function shop(){return `${topbar()}<div class="sect">${T("navShop")}</div><div class="list">
-  <div class="offer prem">${IC("trofeo")}<div><b>${T("shopPremium")}</b><small>${T("shopPremiumD")}</small><small class="gp">+${IC("gema")}${GEM.packs.prem}</small></div><button class="bigbtn gold" data-act="buy" data-v="prem" ${save.noAds?"disabled":""}>${save.noAds?T("bought"):"2,99 USD"}</button></div>
+  <div class="offer prem">${IC("trofeo")}<div><b>${T("shopPremium")}</b><small>${T("shopPremiumD")}</small><small class="odds">${oddsTx()}</small><small class="gp">+${IC("gema")}${GEM.packs.prem}</small></div><button class="bigbtn gold" data-act="buy" data-v="prem" ${save.noAds?"disabled":""}>${save.noAds?T("bought"):"2,99 USD"}</button></div>
   <div class="offer">${IC("moneda")}<div><b>${T("shopCoins1")}</b><small>${T("shopCoins1D")} <span class="gp">+${IC("gema")}${GEM.packs.c1}</span></small></div><button class="bigbtn" data-act="buy" data-v="c1">0,99 USD</button></div>
   <div class="offer">${IC("moneda")}<div><b>${T("shopCoins2")}</b><small>${T("shopCoins2D")} <span class="gp">+${IC("gema")}${GEM.packs.c2}</span></small></div><button class="bigbtn" data-act="buy" data-v="c2">3,99 USD</button></div>
   <div class="offer gemo">${IC("gema")}<div><b>${T("shopGems",{n:GEM.buy})}</b><small>${T("shopGemsD")}</small></div><button class="bigbtn gemb" data-act="buy" data-v="g1">1,99 USD</button></div>
   <div class="offer">${IC("corazon")}<div><b>${T("shopRefill")}</b><small>${T("shopRefillD",{n:LMAX})}</small></div><button class="bigbtn" data-act="buy" data-v="refill">${IC("moneda")} 300</button></div></div>
-  <div class="sect">${T("cardsShort")}</div><div class="list"><div class="offer"><span class="pk-ic big"></span><div><b>${T("packT")}</b><small>${T("packD")}</small></div><button class="bigbtn" data-act="packbuy">${IC("moneda")} ${D.packPrice||300}</button></div><div class="offer"><span class="pk-ic big dtb"></span><div><b>${T("dtPackT")}</b><small>${T("onlyDt")}</small></div><button class="bigbtn" data-act="packbuy" data-v="dt">${IC("moneda")} ${D.packPrice||300}</button></div>
+  <div class="sect">${T("cardsShort")}</div><div class="list"><div class="offer"><span class="pk-ic big"></span><div><b>${T("packT")}</b><small>${T("packD")}</small><small class="odds">${oddsTx()}</small></div><button class="bigbtn" data-act="packbuy">${IC("moneda")} ${D.packPrice||300}</button></div><div class="offer"><span class="pk-ic big dtb"></span><div><b>${T("dtPackT")}</b><small>${T("onlyDt")}</small><small class="odds">${oddsTx()}</small></div><button class="bigbtn" data-act="packbuy" data-v="dt">${IC("moneda")} ${D.packPrice||300}</button></div>
   <button class="offer" data-act="${(save.packs||0)>0?"pack":"album"}">${IC("estrella")}<div><b>${T("albumT")}</b><small>${T("packs",{n:save.packs||0})}</small></div></button></div>${cosSection("grass","shopGrass")}${cosSection("kit","shopKits")}${cosSection("board","shopBoards")}<p class="note">${T("fakeBuy")}</p>`}
 
 /* ===== perfil: logros, idioma, país y accesibilidad ===== */
@@ -678,7 +706,7 @@ function profile(){const c=cname(save.country||"AR");
   <button class="opt" data-act="picklang"><span class="fl">${(LANGS.find(x=>x[0]===save.lang)||LANGS[0])[2]}</span><div>${T("language")}<small>${(LANGS.find(x=>x[0]===save.lang)||LANGS[0])[1]}</small></div></button>
   ${googleRow()}</div>
   <div class="sect">${T("chatT")}</div><div class="opts">${[["free","chatFree"],["phrases","chatPhr"],["off","chatOff"]].map(([k,l])=>`<button class="opt" data-act="chatset" data-v="${k}" aria-pressed="${chatMode()===k}" ${k==="free"&&isMinor()?"disabled":""}><div>${T(l)}<small>${T(l+"D")}</small></div></button>`).join("")}</div>${isMinor()?`<p class="note">${T("chatMinor")}</p>`:""}
-  <div class="sect">${T("a11y")}</div>${a11yOpts()}${D.testTools?`<button class="bigbtn ghost" data-act="reset" style="margin-top:18px">${T("resetB")}</button>`:""}<p class="note"><a class="lnk" href="privacidad.html${save.lang==="es"?"":"#en"}">${T("privacy")}</a></p><p class="note">${T("version")} ${esc(String(D.version||""))}</p>`}
+  <div class="sect">${T("a11y")}</div>${a11yOpts()}${D.testTools?`<button class="bigbtn ghost" data-act="reset" style="margin-top:18px">${T("resetB")}</button>`:""}<p class="note">${rulesA()} · ${privA()}</p><p class="note"><button class="lnk" data-act="blklist">${T("blkList")}</button> · <button class="lnk" data-act="delacc">${T("delAcc")}</button></p><p class="note">${T("version")} ${esc(String(D.version||""))}</p>`}
 
 /* ===== preguntas sin repetir, según dificultad ===== */
 function pickQ(d,key="m"){const local=LOCAL_AR.length&&Math.random()<.25,pool=local?LOCAL_AR:GENERAL,seen=new Set(save.seen[key]||[]);
@@ -1157,7 +1185,7 @@ function evModal(tab){if(!evOn())return evOff();const s=evState(),e=curEv(),ms=e
     const cls=`${row==="v"?"vip":""} ${got?"got":ok&&!lock?"now":""} ${lock?"lk":""}`;return przCell(c,cls,ok&&!got&&!lock?row+i:"")};
   const cols=EVD.tiers.map((t,i)=>`<div class="evc2">${col("f",i)}<div class="evmk ${s.pts>=t?"on":""}">${t}</div>${col("v",i)}</div>`).join("");
   modal(hd+`<div class="evrows"><div class="evlab"><span class="free">${IC("pelota")}${T("evFree")}</span><span class="vip">${IC("estrella")}${T("evPass")}</span></div><div class="evscroll"><div class="evbar"><i style="width:${Math.min(100,s.pts/max*100)}%"></i></div>${cols}</div></div>
-  ${s.pass?"":`<div class="evcta">${IC("estrella")}<div><b>${T("evPassT")}</b><p>${T("evPassD")}</p></div></div><button class="bigbtn gold" data-act="evpass">${T("evPassBuy")}</button><button class="bigbtn gemb sm" data-act="evpassg">${T("evPassGems")} ${IC("gema")}${GEM.pass}</button>`}<button class="bigbtn ghost" data-act="closerender">${T("back")}</button>`);
+  ${s.pass?"":`<div class="evcta">${IC("estrella")}<div><b>${T("evPassT")}</b><p>${T("evPassD")}</p><small class="odds">${oddsTx()}</small></div></div><button class="bigbtn gold" data-act="evpass">${T("evPassBuy")}</button><button class="bigbtn gemb sm" data-act="evpassg">${T("evPassGems")} ${IC("gema")}${GEM.pass}</button>`}<button class="bigbtn ghost" data-act="closerender">${T("back")}</button>`);
   const sc=document.querySelector(".evscroll"),nx=document.querySelector(".evr.now")||document.querySelectorAll(".evr.got");if(sc){const el=nx&&(nx.length===undefined?nx:nx[nx.length-1]);if(el)sc.scrollLeft=Math.max(0,el.closest(".evc2").offsetLeft-60)}}
 function evClaim(v){const s=evState(),e=curEv(),row=v[0],i=+v.slice(1);if(s.pts<EVD.tiers[i])return;
   const from=document.querySelector(`.evr[data-v="${v}"]`);let c;
@@ -1211,7 +1239,10 @@ const isDtK=k=>!!(PL[cpar(k)[0]]||{}).dt,ctxDt=()=>!!(G&&G.mode==="dt");
 if(save.dtPacks===undefined)save.dtPacks=1;
 function deckList(f){return Object.entries(save.deck||{}).filter(([k,u])=>u>0&&(f===undefined||isDtK(k)===f)).map(([k])=>k).sort((a,b)=>RAR.indexOf(cpar(b)[1])-RAR.indexOf(cpar(a)[1])||cpar(a)[0]-cpar(b)[0])}
 function addCard(k){save.deck[k]=(save.deck[k]||0)+RUSE[cpar(k)[1]];save.dex[k]=1}
-function drawCard(dt=false){const x=Math.random(),r=x<.05?"o":x<.30?"p":"b",ids=PL.map((c,i)=>!!c.dt===dt?i:-1).filter(i=>i>=0);return ids[Math.floor(Math.random()*ids.length)]+r}
+/* probabilidad de cada rareza por carta: se muestra en la tienda, el sobre y el pase (Google Play lo exige) */
+const ODDS={p:.25,o:.05};
+const oddsTx=()=>T("odds",{b:Math.round((1-ODDS.p-ODDS.o)*100),p:Math.round(ODDS.p*100),o:Math.round(ODDS.o*100)});
+function drawCard(dt=false){const x=Math.random(),r=x<ODDS.o?"o":x<ODDS.o+ODDS.p?"p":"b",ids=PL.map((c,i)=>!!c.dt===dt?i:-1).filter(i=>i>=0);return ids[Math.floor(Math.random()*ids.length)]+r}
 const cardTxt=(pw,r,dt)=>{const[pn,pd]=(L.cards||{})[pw]||[pw,""];return [T((dt?"cardD_":"cardN_")+pw),String(pn).replace("{s}",TSEC[r]||10),pd]};
 function cardHTML(k,cls="",uses){const[i,r]=cpar(k),c=PL[i]||PL[0],pw=c.pow,[nm,pn]=cardTxt(pw,r,c.dt),u=uses??(save.deck||{})[k]??RUSE[r];
   return `<div class="pcard r${r} ${cls}${c.dt?" dtc":""}" data-c="${pw}" style="--a:${c.col[0]};--b:${c.col[1]}"><div class="pc-hd"><b>${esc(nm)}</b><small>${esc(pn)}</small></div><img src="img/cartas/${c.img}.webp" alt="">${u>0?`<div class="pc-use">${u}</div>`:""}</div>`}
@@ -1277,7 +1308,7 @@ function mineView(){const deck=deckSorted(),cups=Object.values(save.cups||{}).re
 /* ===== sobres ===== */
 const PK=dt=>dt?"dtPacks":"packs";
 function packModal(dt=false){const n=save[PK(dt)]||0;if(n<=0)return closeModal();const tt=dt?T("dtPackT"):T("packT");
-  modal(`<h2>${tt}</h2><p>${T("packTap")}</p><button class="pack art${dt?" dtp":""}" data-act="packopen" data-v="${dt?"dt":""}" aria-label="${T("packOpen")}"><img src="img/cartas/${dt?"sobre-dt":"sobre"}.webp" alt=""><b>${tt}</b><small>3 ×</small></button><p class="note">${T("packs",{n})}</p>`)}
+  modal(`<h2>${tt}</h2><p>${T("packTap")}</p><button class="pack art${dt?" dtp":""}" data-act="packopen" data-v="${dt?"dt":""}" aria-label="${T("packOpen")}"><img src="img/cartas/${dt?"sobre-dt":"sobre"}.webp" alt=""><b>${tt}</b><small>3 ×</small></button><p class="note">${oddsTx()}</p><p class="note">${T("packs",{n})}</p>`)}
 function packOpen(dt=false){const pk=PK(dt);if((save[pk]||0)<=0)return;const p=document.querySelector(".pack");if(p&&!save.a11y.calm){p.classList.add("tear");p.disabled=true}
   const ks=[drawCard(dt),drawCard(dt),drawCard(dt)];save[pk]--;ks.forEach(addCard);persist();sfx("coin");haptic("goal");
   setTimeout(()=>{modal(`<h2>${dt?T("dtPackT"):T("packT")}</h2><div class="reveal">${ks.map((k,i)=>`<div class="flip3 f${cpar(k)[1]}" style="--d:${.25+i*.45}s"><div class="burst"></div><div class="fin"><img class="fback" src="img/cartas/dorso.webp" alt="">${cardHTML(k,"",RUSE[cpar(k)[1]])}</div></div>`).join("")}</div>
@@ -1587,7 +1618,7 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-tab],[data
   if(a==="onbage"){if(!readYear())return;save.onbStep=4;persist();return onboarding(4)}
   if(a==="ageset"){if(!readYear())return;closeModal();return render()}
   if(a==="chatset"){if(v==="free"&&isMinor())return;save.chat=v;persist();if(online&&window.Duel)Duel.saveProfile({cm:chatMode()}).catch(()=>{});return render()}
-  if(a==="onbend"){const n=($("#nm").value||"").trim().slice(0,14);save.name=n||"Crack";save.country=save.country||onbCountry;save.onb=true;persist();tab="inicio";scheduleStreak();return render()}
+  if(a==="onbend"){save.terms=1;const n=($("#nm").value||"").trim().slice(0,14);save.name=n||"Crack";save.country=save.country||onbCountry;save.onb=true;persist();tab="inicio";scheduleStreak();return render()}
   if(a==="playnext")return startLevel(curLevel());
   if(a==="startlv"){closeModal();return startLevel(+v)}
   if(a==="zone"){mapZone=+v;return render()}
@@ -1674,7 +1705,7 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-tab],[data
   if(a==="buy"){if(v==="prem"){if(save.noAds)return;save.noAds=true;save.coins+=3000;save.gems=(save.gems||0)+GEM.packs.prem;save.packs=(save.packs||0)+1;save.dtPacks=(save.dtPacks||0)+1}if(GEM.packs[v]&&v!=="prem")save.gems=(save.gems||0)+GEM.packs[v];if(v==="c1")save.coins+=1000;if(v==="g1")save.gems=(save.gems||0)+GEM.buy;if(v==="c2"){save.coins+=5000;addLives(3)}
     if(v==="refill"){if(save.lives>=LMAX)return modal(`<h2>${T("livesFullT")}</h2><p>${T("livesFullP",{n:LMAX})}</p><button class="bigbtn" data-act="close">${T("close")}</button>`);if(save.coins<300)return needCoins();save.coins-=300;addLives(5)}
     persist();sfx("coin");return render()}
-  if(a==="reset")return modal(`<h2>${T("resetT")}</h2><p>${T("resetP")}</p><button class="bigbtn ghost" data-act="close">${T("cancel")}</button><button class="bigbtn" style="background:var(--bad);box-shadow:0 5px 0 #8a1d26" data-act="resetyes">${T("resetYes")}</button>`);
+  if(a==="reset")return modal(`<h2>${T("resetT")}</h2><p>${T("resetP")}</p><button class="bigbtn ghost" data-act="close">${T("cancel")}</button><button class="bigbtn danger" data-act="resetyes">${T("resetYes")}</button>`);
   if(a==="resetyes"){try{localStorage.removeItem(KEY);localStorage.removeItem(OLDKEY)}catch(e){}location.reload();return}
   if(a==="pickcountry")return modal(`<h2>${T("country")}</h2><div class="opts" style="text-align:start">${COUNTRIES.map(([k,n,f])=>`<button class="opt" data-act="country" data-v="${k}" aria-pressed="${save.country===k}"><span class="fl">${f}</span>${n}</button>`).join("")}</div>`);
   if(a==="picklang")return modal(`<h2>${T("language")}</h2><div class="opts" style="text-align:start">${LANGS.map(([k,n,f])=>`<button class="opt" data-act="setlang" data-v="${k}" aria-pressed="${save.lang===k}"><span class="fl">${f}</span>${n}</button>`).join("")}</div>`);
@@ -1688,7 +1719,7 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-tab],[data
   if(a==="frsughide"){save.frHide=(save.frHide||[]).concat(v).slice(-60);persist();socialRefresh();return}
   if(a==="fraddm"){const r=(frRes||[]).find(x=>x.uid===v);closeModal();if(r)Duel.befriend(v,save.name,r.nick).then(x=>banner(T(x==="ok"?"frNowFriends":"frSent",{n:r.nick}),"small")).catch(()=>{});return}
   if(a==="frno"){Duel.unfriend(v).catch(()=>{});return}
-  if(a==="frdel"){const f=friends.find(x=>x.id===v);return modal(`<h2>${T("frRemoveT",{n:esc(f?f.name:"")})}</h2><button class="bigbtn ghost" data-act="frdelyes" data-v="${v}">${T("frRemove")}</button><button class="bigbtn" data-act="close">${T("cancel")}</button>`)}
+  if(a==="frdel"){const f=friends.find(x=>x.id===v);return modal(`<h2>${T("frRemoveT",{n:esc(f?f.name:"")})}</h2><button class="bigbtn ghost" data-act="frdelyes" data-v="${v}">${T("frRemove")}</button>${f?`<button class="bigbtn ghost" id="frdelm" data-act="pl" data-v="${esc(f.uid+"|"+f.name)}">${T("plBlk")} / ${T("plRep")}</button>`:""}<button class="bigbtn" data-act="close">${T("cancel")}</button>`)}
   if(a==="frdelyes"){closeModal();Duel.unfriend(v).catch(()=>{});return}
   if(a==="tnew"){TN=null;return tNew()}
   if(a==="tncup"){TN.cup=+v;return tNew()}
@@ -1699,9 +1730,18 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-tab],[data
   if(a==="tplay"){const tt=tourneys.find(x=>x.id===v);if(!tt)return;closeModal();return modal(`<img class="cupbig" src="${cupImg(tt.cup)}" alt=""><h2>${esc(T("tOf",{n:(tt.names||{})[tt.host]||"…"}))}</h2><p>${T("tRules",{n:tt.qids.length})}</p><button class="bigbtn gold" data-act="tgo" data-v="${v}">${T("cupPay")} ${IC("moneda")}${tt.fee}</button><button class="bigbtn ghost" data-act="close">${T("cancel")}</button>`)}
   if(a==="tgo")return tPlay(v);
   if(a==="tclaim"){const tt=tourneys.find(x=>x.id===v);if(!tt)return;const s=tState(tt);if(!s.done||!s.prize||s.claimed)return;save.tcl=save.tcl||{};save.tcl[v]=1;save.coins+=s.prize;persist();sfx("coin");closeModal();banner(`+${s.prize}`);return render()}
+  if(a==="termsok"){save.terms=1;persist();closeModal();const f=termsNext;termsNext=null;if(f)f();return}
+  if(a==="pl"){const i=v.indexOf("|");return plSheet(v.slice(0,i),v.slice(i+1))}
+  if(a==="plrep"){sheetX();return repSend({ty:"user",ref:PLS.uid,who:PLS.uid,nm:PLS.name.slice(0,30)})}
+  if(a==="plblk")return plBlockAsk();
+  if(a==="plblkok")return plBlock(t);
+  if(a==="blklist")return blkList();
+  if(a==="unblk"){t.disabled=true;Duel.unblock(v).then(()=>{blocked=blocked.filter(b=>b.uid!==v);blApply();blkList()}).catch(()=>{t.disabled=false;banner(T("chatErr"),"small bad")});return}
+  if(a==="delacc")return modal(`<h2>${T("delAccT")}</h2><p>${T("delAccP")}</p>${save.gAcc?`<p>${T("delAccG")}</p>`:""}<button class="bigbtn ghost" data-act="close">${T("cancel")}</button><button class="bigbtn danger" data-act="delaccyes">${T("delAccYes")}</button>`);
+  if(a==="delaccyes")return delAcc();
   if(a==="chat")return chatOpen(v);
   if(a==="chatx"){const c=CHAT;chatClose();closeModal();socialRefresh();if(c&&c.col==="groups")grView(c.id);else if(c&&c.col==="teams")tmView();return}
-  if(a==="grnew"){GN=null;return grNew()}
+  if(a==="grnew"){if(termsGate(()=>{GN=null;grNew()}))return;GN=null;return grNew()}
   if(a==="grpf"){GN.sel.has(v)?GN.sel.delete(v):GN.sel.size<19&&GN.sel.add(v);const sc=(document.querySelector(".modal")||{}).scrollTop;if($("#grname"))grNew();else grAddOpen(GN.gid);const m=document.querySelector(".modal");if(m)m.scrollTop=sc;return}
   if(a==="grcreate")return grCreate(t);
   if(a==="grview"){if(e.target.closest("[data-act=grchat]"))return;return grView(v)}
@@ -1718,7 +1758,7 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-tab],[data
   if(a==="grleaveok"){closeModal();GT=null;Duel.groupKick(v,Duel.me).catch(()=>banner(T("chatErr"),"small bad"));return}
   if(a==="tmview"){if(e.target.closest("[data-act=tmchat]"))return;return tmView()}
   if(a==="tmchat"){if(team)chatRoom("teams",team.id,team.name,team.names);return}
-  if(a==="tmnew"){if(team)return banner(T("tmAlready"),"small");return crEdit(true)}
+  if(a==="tmnew"){if(team)return banner(T("tmAlready"),"small");if(termsGate(()=>crEdit(true)))return;return crEdit(true)}
   if(a==="tmedit")return crEdit(false);
   if(a==="crtab"){TE.tab=v;return crDraw()}
   if(a==="crset"){const [k,i]=v.split(":");TE.crest[k]=+i;return crDraw()}
