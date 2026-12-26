@@ -1,18 +1,9 @@
 name: Compilar iPhone
 
-# Siempre comprueba que la app de iPhone compila.
-# Si están cargados los secretos de Apple, además la firma y la sube a TestFlight.
+# En pausa hasta que la app esté publicada en Google Play: solo corre a mano (Actions → Compilar iPhone → Run workflow).
+# Para reactivarla, volver a agregar en "on" push a main y pull_request.
+# Comprueba que la app de iPhone compila. Si están cargados los secretos de Apple, además la firma y la sube a TestFlight.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    paths:
-      - "ios/**"
-      - "www/**"
-      - "package.json"
-      - "package-lock.json"
-      - "capacitor.config.json"
-      - ".github/workflows/ios.yml"
   workflow_dispatch:
 
 concurrency:

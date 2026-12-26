@@ -486,7 +486,7 @@ body.calm .pimg{animation:none}
 .sub.frh,#frbox .sub,.modal .sub{margin-top:16px;font:800 12px var(--tf);letter-spacing:1px;text-transform:uppercase;color:var(--mut)}
 .offer.tr{cursor:pointer}
 .ttable{display:grid;gap:6px;margin-top:14px;text-align:start}
-.trow{display:grid;grid-template-columns:30px 1fr auto 44px;gap:8px;align-items:center;padding:9px 12px;border-radius:12px;background:#0f1a38}
+.trow{display:grid;grid-template-columns:30px 1fr auto minmax(44px,auto);gap:8px;align-items:center;padding:9px 12px;border-radius:12px;background:#0f1a38}
 .trow.me{outline:1.5px solid var(--gold)}
 .trow span{font-size:18px;text-align:center}.trow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trow i{font-style:normal;font-weight:800}.trow small{color:var(--mut);text-align:end}
@@ -1078,3 +1078,8 @@ body[data-fr=escudo-rojo] .frm .orn,.frg .frp[data-fr=escudo-rojo] .frm .orn{fil
 .dtlw{margin:6px 0;text-align:center;animation:dtlp 1.4s ease-in-out infinite}
 @keyframes dtlp{50%{opacity:.45}}
 .dtlo{font:900 15px var(--tf);margin:6px 0}.dtlo.ok{color:var(--ok)}.dtlo.bad{color:var(--bad)}
+
+/* probabilidades de los sobres, botón de borrar y solicitudes de amistad en dos renglones */
+.odds{display:block;margin-top:4px}
+.bigbtn.danger{filter:hue-rotate(-135deg) saturate(1.4)}
+.offer.frreq{flex-wrap:wrap}.offer.frreq>div{flex:1 1 55%}.offer.frreq .bigbtn:not(.x){flex:1}

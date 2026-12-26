@@ -11,6 +11,8 @@ service cloud.firestore {
           || (exists(/databases/$(db)/documents/friendships/$(b + '_' + a))
               && get(/databases/$(db)/documents/friendships/$(b + '_' + a)).data.ok == true);
     }
+    // esa persona bloqueó a quien está haciendo el pedido
+    function blockedBy(u) { return exists(/databases/$(db)/documents/blocks/$(u + '_' + request.auth.uid)); }
     // el chat de un duelo solo entre sus dos jugadores, y solo si son amigos
     function chatAllowed(id) {
       let p = duel(id).players;
@@ -20,11 +22,26 @@ service cloud.firestore {
       allow read: if signed() && request.auth.uid == uid;
       allow write: if false;
     }
+    // jugadores bloqueados (id = quien bloquea _ bloqueado): solo los ve y los cambia quien bloqueó
+    match /blocks/{id} {
+      allow read: if signed() && resource.data.by == request.auth.uid;
+      allow create, update: if signed() && request.resource.data.by == request.auth.uid
+        && request.resource.data.who is string && request.resource.data.who != request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.who
+        && request.resource.data.keys().hasOnly(['by','who','nm','t'])
+        && request.resource.data.nm is string && request.resource.data.nm.size() <= 30;
+      allow delete: if signed() && resource.data.by == request.auth.uid;
+    }
+    // al eliminar la cuenta, cada uno encuentra y borra sus propios mensajes en todos los chats
+    match /{path=**}/chat/{m} {
+      allow read, delete: if signed() && resource.data.u == request.auth.uid;
+    }
     // cada jugador solo escribe su propio perfil (apodo, cara, token de notificaciones)
     match /players/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['nick','base','color','num','cm','token','platform','updated']);
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
     // progreso guardado con Google: solo el dueño lo lee y lo escribe
     match /saves/{uid} {
@@ -33,6 +50,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['d','t','updated'])
         && request.resource.data.d is string && request.resource.data.d.size() < 500000
         && request.resource.data.t is number;
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
     // perfil público para buscar amigos por nombre o ID
     match /profiles/{uid} {
@@ -40,11 +58,13 @@ service cloud.firestore {
       allow write: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['nick','nl','code','updated','wk','ws','tm'])
         && request.resource.data.nick is string && request.resource.data.nick.size() <= 14;
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
     match /codes/{code} {
       allow read: if request.auth != null;
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid
         && code.size() == 6;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
     match /friendships/{id} {
       allow read: if request.auth != null
@@ -54,7 +74,8 @@ service cloud.firestore {
         && request.auth.uid in request.resource.data.users
         && id == request.resource.data.users[0] + '_' + request.resource.data.users[1]
         && request.resource.data.by == request.auth.uid
-        && request.resource.data.ok == false;
+        && request.resource.data.ok == false
+        && !blockedBy(request.resource.data.users[0] == request.auth.uid ? request.resource.data.users[1] : request.resource.data.users[0]);
       // solo quien recibió la solicitud la acepta
       allow update: if request.auth != null && request.auth.uid in resource.data.users
         && request.auth.uid != resource.data.by
@@ -74,13 +95,19 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['res'])
         && !(request.auth.uid in resource.data.res)
         && request.resource.data.res.diff(resource.data.res).affectedKeys().hasOnly([request.auth.uid]);
+      // al eliminar la cuenta, saca su apodo
+      allow update: if request.auth != null && request.auth.uid in resource.data.inv
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names'])
+        && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.names[request.auth.uid] == 'Jugador';
     }
     // partido 1 contra 1 en vivo: online global (st 'open') o invitación a un amigo (st 'inv', inv = uid)
     match /matches/{id} {
       allow read: if request.auth != null && (request.auth.uid in resource.data.players
         || resource.data.st == 'open' || resource.data.inv == request.auth.uid);
       allow create: if request.auth != null && request.resource.data.host == request.auth.uid
-        && request.resource.data.players == [request.auth.uid] && request.resource.data.status == 'waiting';
+        && request.resource.data.players == [request.auth.uid] && request.resource.data.status == 'waiting'
+        && (request.resource.data.get('inv', null) == null || !blockedBy(request.resource.data.inv));
       allow update: if request.auth != null && (
         request.auth.uid in resource.data.players ||
         // alguien se suma a una búsqueda abierta o a su invitación
@@ -98,6 +125,7 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.u == request.auth.uid
         && request.resource.data.keys().hasOnly(['u','s','t'])
         && request.resource.data.s is list && request.resource.data.s.size() <= 600;
+      allow delete: if request.auth != null && resource.data.u == request.auth.uid;
     }
     match /duels/{id} {
       allow read: if request.auth != null
@@ -107,7 +135,10 @@ service cloud.firestore {
       allow create: if request.auth != null
         && (request.resource.data.players == [request.auth.uid]
             || (request.resource.data.get('fm', '') == 'm' && request.resource.data.players.size() == 2
-                && request.resource.data.players[0] == request.auth.uid));
+                && request.resource.data.players[0] == request.auth.uid
+                && !blockedBy(request.resource.data.players[1])));
+      // un duelo sin rival lo puede borrar quien lo creó
+      allow delete: if signed() && resource.data.players == [request.auth.uid];
       // participantes, o alguien que se suma a un duelo abierto o por invitación con un solo jugador
       allow update: if request.auth != null && request.resource.data.get('chat', []).size() <= 30 && (
         request.auth.uid in resource.data.players ||
@@ -193,6 +224,16 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','n','sc','ws','cap'])
           && request.resource.data.members == resource.data.members.removeAll([request.auth.uid])
           && (request.resource.data.cap == resource.data.cap || resource.data.cap == request.auth.uid))
+        // integrante: saca su apodo al eliminar la cuenta
+        || (request.auth.uid in resource.data.members
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names'])
+          && request.resource.data.names.diff(resource.data.names).removedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([request.auth.uid]))
+        // de afuera: retira su pedido para entrar
+        || (!(request.auth.uid in resource.data.members)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['req'])
+          && request.resource.data.req.diff(resource.data.req).affectedKeys().hasOnly([request.auth.uid])
+          && !(request.auth.uid in request.resource.data.req))
         // de afuera: entra a uno abierto o pide entrar a uno cerrado
         || (!(request.auth.uid in resource.data.members) && resource.data.open == true
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','names','n'])
@@ -235,6 +276,14 @@ service cloud.firestore {
             && request.resource.data.who != request.auth.uid
             && get(/databases/$(db)/documents/duels/$(request.resource.data.d)/chat/$(request.resource.data.ref)).data.get('x', '') == request.resource.data.x
             && request.resource.data.k is int
+            && request.resource.data.nm is string && request.resource.data.nm.size() <= 30)
+          ||
+          // un jugador (su apodo o su conducta)
+          (request.resource.data.ty == 'user'
+            && request.resource.data.keys().hasOnly(['ty','ref','by','st','t','who','nm'])
+            && request.resource.data.who == request.resource.data.ref
+            && request.resource.data.who != request.auth.uid
+            && exists(/databases/$(db)/documents/profiles/$(request.resource.data.who))
             && request.resource.data.nm is string && request.resource.data.nm.size() <= 30)
           ||
           // mensaje del chat de un grupo (gchat) o de un equipo (tchat): mismo control, sobre esa colección

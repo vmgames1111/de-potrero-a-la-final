@@ -6,11 +6,13 @@
 import { initializeApp } from "firebase/app";
 import {
   getAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider,
-  linkWithCredential, linkWithPopup, signInWithCredential, signInWithPopup
+  linkWithCredential, linkWithPopup, signInWithCredential, signInWithPopup,
+  reauthenticateWithCredential, reauthenticateWithPopup, deleteUser, signOut
 } from "firebase/auth";
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit,
-  getDocs, onSnapshot, runTransaction, serverTimestamp, deleteDoc, limitToLast
+  getDocs, getDocsFromServer, onSnapshot, runTransaction, serverTimestamp, deleteDoc, limitToLast,
+  collectionGroup, writeBatch, deleteField
 } from "firebase/firestore";
 
 const PLAN = [ // [quién juega (0=A,1=B), desde, hasta) sobre las 9 preguntas
@@ -203,7 +205,7 @@ async function search(term) {
     const snap = await getDocs(query(collection(db, "profiles"), where("nl", ">=", t), where("nl", "<=", t + ""), limit(15)));
     snap.docs.forEach(d => out.set(d.id, { uid: d.id, ...d.data() }));
   }
-  out.delete(me);
+  out.delete(me); BL.forEach(u => out.delete(u));
   return [...out.values()];
 }
 const fid = (a, b) => [a, b].sort().join("_");
@@ -338,7 +340,7 @@ async function liveFind(nick, ms) {
   const snap = await getDocs(query(collection(db, "matches"), where("st", "==", "open"), orderBy("at", "desc"), limit(8)));
   for (const x of snap.docs) {
     const d = x.data();
-    if (d.status !== "waiting" || d.host === me || Date.now() - d.at > 20000) continue;
+    if (d.status !== "waiting" || d.host === me || BL.has(d.host) || Date.now() - d.at > 20000) continue;
     try { const m = await joinLive(x.id, nick); if (m) return found(x.id, m) } catch (e) { /* lo tomó otro */ }
   }
   const ref = await addDoc(collection(db, "matches"), {
@@ -358,7 +360,7 @@ async function liveInvite(nick, uid, name, ms, md, dq) {
 function liveAbort() { if (abortLive) abortLive() }
 function watchInvites(cb) {
   return ready.then(() => onSnapshot(query(collection(db, "matches"), where("inv", "==", me), where("status", "==", "waiting")),
-    snap => cb(snap.docs.map(x => { const d = x.data(); return { id: x.id, from: (d.names || {})[d.host] || "…", at: d.at, md: d.md || null } })), () => cb([])));
+    snap => cb(snap.docs.filter(x => !BL.has(x.data().host)).map(x => { const d = x.data(); return { id: x.id, from: (d.names || {})[d.host] || "…", at: d.at, md: d.md || null } })), () => cb([])));
 }
 /* rivales de los últimos partidos en vivo, para sugerir a quién agregar como amigo */
 async function recentRivals() {
@@ -627,4 +629,84 @@ async function cloudSave(d, t) {
   return true;
 }
 
-window.Duel = { account, google, cloudLoad, cloudSave, recentRivals, byCode, turnCreate, turnSubmit, liveFind, liveInvite, liveAbort, watchInvites, liveAccept, liveDecline, livePut, liveWait, liveSub, liveEnd, samples, loadSamples,  cleanNick, profile, search, befriend, accept, unfriend, watchFriends, createTourney, watchTourneys, tourneyResult, get code() { return myCode }, sendChat, watchChat, cleanText, pubWeek, profiles, groupCreate, watchGroups, groupAdd, groupKick, groupRename, teamCreate, watchTeam, myTeam, teamGet, teamEdit, teamJoin, teamAccept, teamLeave, teamCaptain, teamScore, teamRank, teamSearch, report, isAdmin, reports, reportSet, init, saveProfile, saveToken, create, random, join, submit, myTurn, score, watchMine, get, get me() { return me } };
+/* ===== jugadores bloqueados =====
+   blocks/{mi uid_su uid}: by, who, nm (apodo), t. Solo los ve quien bloqueó. Las reglas no dejan que la persona
+   bloqueada mande solicitudes de amistad, desafíos ni invitaciones, y sin amistad no hay chat de duelos. */
+const BL = new Set();
+function watchBlocks(cb) {
+  return ready.then(() => onSnapshot(query(collection(db, "blocks"), where("by", "==", me)), snap => {
+    const l = snap.docs.map(x => ({ uid: x.data().who, name: x.data().nm || "…" }));
+    BL.clear(); l.forEach(b => BL.add(b.uid)); cb(l);
+  }, () => {}));
+}
+async function block(uid, name) {
+  await ready;
+  if (!uid || uid === me) return;
+  const b = writeBatch(db);
+  b.set(doc(db, "blocks", me + "_" + uid), { by: me, who: uid, nm: String(name || "…").slice(0, 30), t: serverTimestamp() });
+  await b.commit(); BL.add(uid);
+  const l = await getDocs(query(collection(db, "friendships"), where("users", "array-contains", me)));
+  await Promise.all(l.docs.filter(x => x.data().users.includes(uid)).map(x => deleteDoc(x.ref)));
+}
+async function unblock(uid) { await ready; await deleteDoc(doc(db, "blocks", me + "_" + uid)); BL.delete(uid) }
+
+/* ===== eliminar la cuenta =====
+   Borra desde el teléfono (sin functions) todo lo del jugador. Lo que comparte con otros (duelos, partidos, torneos)
+   queda sin su apodo. Las denuncias se conservan para moderar. Se puede repetir si se corta por la mitad.
+   Mientras corre, y después, no se guarda nada más en la nube (gone). */
+const ANON = "Jugador";
+let gone = false;
+const busy = new Set();
+const guard = f => (...a) => {
+  if (gone) return Promise.reject(new Error("gone"));
+  const p = f(...a); busy.add(p); p.then(() => busy.delete(p), () => busy.delete(p)); return p;
+};
+async function reauth() {
+  if (!isGoogle()) return;
+  const FA = window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.Plugins.FirebaseAuthentication;
+  if (FA) {
+    const r = await FA.signInWithGoogle();
+    await reauthenticateWithCredential(auth.currentUser, GoogleAuthProvider.credential(r.credential && r.credential.idToken));
+  } else await reauthenticateWithPopup(auth.currentUser, new GoogleAuthProvider());
+}
+async function wipe(q) { // de a tandas; siempre contra el servidor, para no creer que está vacío sin internet
+  const l = (await getDocsFromServer(q)).docs;
+  for (let i = 0; i < l.length; i += 200) { const b = writeBatch(db); l.slice(i, i + 200).forEach(x => b.delete(x.ref)); await b.commit() }
+}
+async function deleteAccount() {
+  await ready;
+  await reauth(); // primero: Google pide confirmar la cuenta antes de borrarla
+  gone = true;
+  try {
+    await Promise.allSettled([...busy]);
+    const all = async (c, ...w) => (await getDocsFromServer(query(collection(db, c), ...w))).docs, mine = `names.${me}`;
+    await wipe(query(collectionGroup(db, "chat"), where("u", "==", me)));
+    for (const x of await all("duels", where("players", "array-contains", me))) {
+      const d = x.data();
+      if (d.players.length === 1) { await deleteDoc(x.ref); continue }
+      const ch = { [mine]: ANON };
+      if (d.players[1] === me && d.oname) ch.oname = ANON;
+      if (d.status === "playing" && d.turn === me) { ch.status = "done"; ch.turn = null } // nadie más lo va a jugar
+      await updateDoc(x.ref, ch);
+    }
+    for (const x of await all("matches", where("players", "array-contains", me)))
+      await updateDoc(x.ref, { [mine]: ANON, ...(x.data().status === "waiting" ? { status: "cancel" } : {}) });
+    for (const x of await all("tourneys", where("inv", "array-contains", me))) await updateDoc(x.ref, { [mine]: ANON });
+    for (const x of await all("groups", where("members", "array-contains", me))) {
+      await updateDoc(x.ref, { [mine]: deleteField() }); await groupKick(x.id, me);
+    }
+    for (const x of await all("teams", where("members", "array-contains", me))) {
+      await updateDoc(x.ref, { [mine]: deleteField() }); await teamLeave(x.id, me);
+    }
+    for (const x of await all("teams", where(`req.${me}`, ">", ""))) await updateDoc(x.ref, { [`req.${me}`]: deleteField() });
+    await wipe(query(collection(db, "friendships"), where("users", "array-contains", me)));
+    await wipe(query(collection(db, "samples"), where("u", "==", me)));
+    await wipe(query(collection(db, "blocks"), where("by", "==", me)));
+    await wipe(query(collection(db, "codes"), where("uid", "==", me)));
+    for (const c of ["saves", "players", "profiles"]) await deleteDoc(doc(db, c, me));
+  } catch (e) { gone = false; throw e }
+  // la sesión anónima no se puede confirmar de nuevo: si es vieja, Google no deja borrarla y queda un ID sin ningún dato
+  try { await deleteUser(auth.currentUser) } catch (e) { if (isGoogle()) { gone = false; throw e } await signOut(auth).catch(() => {}) }
+}
+
+window.Duel = { watchBlocks, block, unblock, deleteAccount, account, google, cloudLoad, cloudSave: guard(cloudSave), recentRivals, byCode, turnCreate, turnSubmit, liveFind, liveInvite, liveAbort, watchInvites, liveAccept, liveDecline, livePut, liveWait, liveSub, liveEnd, samples: guard(samples), loadSamples,  cleanNick, profile: guard(profile), search, befriend, accept, unfriend, watchFriends, createTourney, watchTourneys, tourneyResult, get code() { return myCode }, sendChat, watchChat, cleanText, pubWeek: guard(pubWeek), profiles, groupCreate, watchGroups, groupAdd, groupKick, groupRename, teamCreate, watchTeam, myTeam, teamGet, teamEdit, teamJoin, teamAccept, teamLeave, teamCaptain, teamScore: guard(teamScore), teamRank, teamSearch, report, isAdmin, reports, reportSet, init, saveProfile: guard(saveProfile), saveToken: guard(saveToken), create, random, join, submit, myTurn, score, watchMine, get, get me() { return me } };

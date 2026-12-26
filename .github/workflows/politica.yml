@@ -1,0 +1,30 @@
+name: Publicar la política de privacidad
+
+# Sube a Firebase Hosting solo la política, las reglas de uso y una portada simple. El juego no se publica en la web.
+on:
+  push:
+    branches: [main]
+    paths:
+      - www/privacidad.html
+      - www/reglas.html
+      - sitio/**
+      - .github/workflows/politica.yml
+  workflow_dispatch:
+
+jobs:
+  hosting:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Juntar las páginas
+        run: |
+          mkdir -p sitio/public/img
+          cp sitio/index.html www/privacidad.html www/reglas.html sitio/public/
+          cp www/img/icono-192.png sitio/public/img/
+      - name: Publicar en Firebase Hosting
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: npx --yes firebase-tools@latest deploy --only hosting --config sitio/firebase.json --project de-potrero-a-la-final --token "$FIREBASE_TOKEN" --non-interactive
