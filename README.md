@@ -43,7 +43,7 @@ Secretos (Settings → Secrets and variables → Actions). Sin los dos primeros 
 | --- | --- |
 | `ANDROID_KEYSTORE_BASE64` | La clave de subida (`tactix11-subida.jks`) en base64 |
 | `ANDROID_KEYSTORE_PASSWORD` | Su contraseña |
-| `GOOGLE_SERVICES_JSON` | El mismo que usa el APK de prueba |
+| `GOOGLE_SERVICES_JSON` | Contenido completo de `google-services.json` (app de Android `com.tactix.trivia` en Firebase). Lo usa también el APK de prueba |
 
 La clave nunca va en el repositorio. Si se pierde, se pide otra en Play Console → Firma de apps de Play → Solicitar restablecimiento de la clave de subida.
 
