@@ -13,8 +13,9 @@ android {
     defaultConfig {
         applicationId "com.potrero.trivia"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Play exige un número más alto en cada subida: lo pone .github/workflows/play.yml
+        versionCode((System.getenv("VERSION_CODE") ?: "1").toInteger())
+        versionName(new groovy.json.JsonSlurper().parse(file("../../www/data/theme.json"), "UTF-8").version)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,8 +23,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Clave de subida a Play. Nunca va en el repositorio: llega por variables de entorno (ver README).
+    def claveSubida = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (claveSubida) {
+            release {
+                storeFile file(claveSubida)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias "tactix11"
+                keyPassword System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (claveSubida) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
