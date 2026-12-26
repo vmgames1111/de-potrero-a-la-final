@@ -30,7 +30,7 @@ Para cambiar de temática o sumar un país, se agregan o editan estos JSON. El c
 ## Probar
 
 - **Android:** cada cambio en `main` compila un APK en GitHub (pestaña Actions, artefacto `de-potrero-a-la-final-apk`). Descargarlo en el celular e instalarlo (hay que permitir "instalar apps desconocidas").
-- **iPhone:** GitHub compila la app en una Mac (pestaña Actions, "Compilar iPhone"). Sin cuenta de Apple solo comprueba que compila. Con los secretos de abajo, la firma y la sube a TestFlight, y se instala desde la app TestFlight del iPhone.
+- **iPhone:** en pausa hasta publicar en Google Play; solo se compila a mano (pestaña Actions, "Compilar iPhone"). Sin cuenta de Apple solo comprueba que compila. Con los secretos de abajo, la firma y la sube a TestFlight, y se instala desde la app TestFlight del iPhone.
 - **Web:** `npm run serve` y abrir http://localhost:8080, o descargar el artefacto `de-potrero-a-la-final-web`.
 
 ## Antes de publicar en Google Play
@@ -53,6 +53,7 @@ Para cambiar de temática o sumar un país, se agregan o editan estos JSON. El c
 - **Eliminar la cuenta:** Perfil → «Eliminar mi cuenta» borra desde el teléfono todo lo del jugador (`deleteAccount` en `src/duel.js`), sin functions. Las denuncias se conservan. Si alguien lo pide por correo, hay que borrarlo a mano en la consola de Firebase (Authentication y Firestore, buscando por su ID).
 - **Bloquear y denunciar jugadores:** botón ⚑ en mensajes, solicitudes, buscador, grupos y equipos. Los bloqueos viven en `blocks/{quien bloquea}_{bloqueado}`; las reglas impiden que la persona bloqueada mande solicitudes, desafíos o invitaciones.
 - **Reglas de uso y privacidad:** `www/reglas.html` y `www/privacidad.html`. Se aceptan en la bienvenida o antes de chatear o crear un grupo o equipo.
+- **Página pública:** `.github/workflows/politica.yml` publica esas dos páginas, no el juego, en https://de-potrero-a-la-final.web.app/privacidad.html cada vez que cambian en `main`.
 - **Probabilidades de los sobres:** `ODDS` en `www/js/game.js`; el mismo valor se usa para sortear y para mostrar.
 
 ## iPhone: secretos de GitHub para TestFlight
