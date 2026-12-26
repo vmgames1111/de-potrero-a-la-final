@@ -678,7 +678,7 @@ function profile(){const c=cname(save.country||"AR");
   <button class="opt" data-act="picklang"><span class="fl">${(LANGS.find(x=>x[0]===save.lang)||LANGS[0])[2]}</span><div>${T("language")}<small>${(LANGS.find(x=>x[0]===save.lang)||LANGS[0])[1]}</small></div></button>
   ${googleRow()}</div>
   <div class="sect">${T("chatT")}</div><div class="opts">${[["free","chatFree"],["phrases","chatPhr"],["off","chatOff"]].map(([k,l])=>`<button class="opt" data-act="chatset" data-v="${k}" aria-pressed="${chatMode()===k}" ${k==="free"&&isMinor()?"disabled":""}><div>${T(l)}<small>${T(l+"D")}</small></div></button>`).join("")}</div>${isMinor()?`<p class="note">${T("chatMinor")}</p>`:""}
-  <div class="sect">${T("a11y")}</div>${a11yOpts()}${D.testTools?`<button class="bigbtn ghost" data-act="reset" style="margin-top:18px">${T("resetB")}</button>`:""}<p class="note">${T("version")} ${esc(String(D.version||""))}</p>`}
+  <div class="sect">${T("a11y")}</div>${a11yOpts()}${D.testTools?`<button class="bigbtn ghost" data-act="reset" style="margin-top:18px">${T("resetB")}</button>`:""}<p class="note"><a class="lnk" href="privacidad.html${save.lang==="es"?"":"#en"}">${T("privacy")}</a></p><p class="note">${T("version")} ${esc(String(D.version||""))}</p>`}
 
 /* ===== preguntas sin repetir, según dificultad ===== */
 function pickQ(d,key="m"){const local=LOCAL_AR.length&&Math.random()<.25,pool=local?LOCAL_AR:GENERAL,seen=new Set(save.seen[key]||[]);
