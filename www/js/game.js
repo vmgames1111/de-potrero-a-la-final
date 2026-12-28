@@ -64,7 +64,7 @@ if(!save.lay&&Object.keys(save.stars||{}).length){const o=save.stars,n={};for(co
   if(z===0){if(i<ZLEN[0]-1)n[i]=v;else if(i===19)n[ZLEN[0]-1]=v}else n[ZST[z]+i]=v}save.stars=n}
 save.lay=2;
 const ONLINE=await getJSON("data/online.json").catch(()=>({enabled:false}));
-window.AD_AGE=save.byear?new Date().getFullYear()-save.byear:0;if(window.NativeAds)NativeAds.init();
+window.AD_AGE=save.byear?new Date().getFullYear()-save.byear:0;if(window.NativeAds)NativeAds.init(!D.testTools);
 const CAP=window.Capacitor&&Capacitor.Plugins||{};
 /* países: los que tienen preguntas propias van primero */
 const COUNTRIES0=[["AR","Argentina","🇦🇷",1],["UY","Uruguay","🇺🇾"],["CL","Chile","🇨🇱"],["PY","Paraguay","🇵🇾"],["MX","México","🇲🇽"],["CO","Colombia","🇨🇴"],["PE","Perú","🇵🇪"],["EC","Ecuador","🇪🇨"],["BO","Bolivia","🇧🇴"],["VE","Venezuela","🇻🇪"],["ES","España","🇪🇸"],["US","Estados Unidos","🇺🇸"],["BR","Brasil","🇧🇷"],["DE","Alemania","🇩🇪"],["FR","Francia","🇫🇷"],["IT","Italia","🇮🇹"],["GB","Reino Unido","🇬🇧"],["QA","Catar","🇶🇦",1],["SA","Arabia Saudita","🇸🇦",1],["AE","Emiratos Árabes Unidos","🇦🇪",1],["XX","Otro país","🌎"]];
@@ -992,7 +992,11 @@ function turnPlay(d,first){if(d.md==="dt")return dtDuelStart(d,first);const o=d.
     .catch(e=>modal(`<p>${esc(e.message)}</p><button class="bigbtn" data-act="closerender">${T("back")}</button>`))}})}
 
 /* ===== anuncios ===== */
-function fakeAd(label,then,fail){closeModal();if(window.NativeAds&&NativeAds.ready){const inter=label==="inter";NativeAds.show(inter?"interstitial":"rewarded").then(ok=>{if(ok||inter)then();else if(fail)fail()}).catch(()=>{if(fail)fail()});return}
+function fakeAd(label,then,fail){const inter=label==="inter",prev=document.querySelector(".veil");closeModal();
+  // sin video no hay premio: se vuelve a la ventana de antes, así el partido no queda trabado
+  const none=()=>{if(inter)return then();banner(T("adNone"),"small bad");if(fail)fail();else if(prev&&!document.querySelector(".veil"))document.body.appendChild(prev)};
+  if(window.NativeAds&&NativeAds.ready){NativeAds.show(inter?"interstitial":"rewarded").then(ok=>ok||inter).catch(()=>inter).then(ok=>ok?then():none());return}
+  if(!D.testTools)return none(); // en la versión de Play no se muestran anuncios simulados
   modal(`<div class="ad">${T("adTest")}<br><span id="adc">3</span></div>`);let c=3;const iv=setInterval(()=>{c--;const e=$("#adc");if(e)e.textContent=c;if(c<=0){clearInterval(iv);closeModal();then()}},1000)}
 function maybeInter(then){const g=G;if(!save.noAds&&g&&g.mode==="level"&&g.lv>=D.interstitial.fromLevel-1&&!g.fin&&save.played%D.interstitial.every===0)fakeAd("inter",then);else then()}
 
