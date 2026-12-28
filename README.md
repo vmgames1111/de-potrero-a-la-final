@@ -65,7 +65,7 @@ El premio se entrega primero y después se le avisa a Google. Si la app se cierr
 
 ## Antes de publicar en Google Play
 
-- [ ] Reemplazar los IDs de prueba de AdMob (`www/js/ads.js` y `android/app/src/main/AndroidManifest.xml`) por los reales y poner `TESTING=false`.
+- [x] IDs reales de AdMob en Android (`www/js/ads.js` y `android/app/src/main/AndroidManifest.xml`). La versión de Play pide anuncios reales; el APK de prueba, los de prueba.
 - [ ] Configurar el mensaje de consentimiento (Europa y Reino Unido) en AdMob, sección Privacidad y mensajes.
 - [ ] Política de privacidad publicada (Tiiny Host) y formulario de Seguridad de los datos.
 - [ ] Ícono y pantalla de inicio.
