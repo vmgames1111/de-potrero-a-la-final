@@ -1,4 +1,4 @@
-package com.potrero.trivia;
+package com.tactix.trivia;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

@@ -1,0 +1,72 @@
+name: Versión para Google Play
+
+# Compila la .aab firmada que se sube a Play Console.
+# Necesita los secretos ANDROID_KEYSTORE_BASE64 y ANDROID_KEYSTORE_PASSWORD (ver README). Sin ellos no hace nada.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ¿Están los secretos de la firma?
+        id: firma
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "si=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "si=false" >> "$GITHUB_OUTPUT"
+            echo "Faltan los secretos ANDROID_KEYSTORE_BASE64 y ANDROID_KEYSTORE_PASSWORD: no se compiló la .aab." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.firma.outputs.si == 'true'
+      - uses: actions/setup-node@v7
+        if: steps.firma.outputs.si == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        if: steps.firma.outputs.si == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Preparar la app
+        if: steps.firma.outputs.si == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          npm ci
+          npm run web:play
+          npx cap sync android
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Falta el secreto GOOGLE_SERVICES_JSON: sin él no andan las notificaciones ni entrar con Google."
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+      - name: Compilar y firmar
+        if: steps.firma.outputs.si == 'true'
+        working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export KEYSTORE_FILE="$RUNNER_TEMP/subida.jks"
+          export VERSION_CODE=$((100 + ${{ github.run_number }}))
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
+          chmod +x gradlew
+          ./gradlew bundleRelease --no-daemon
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/tactix11-$VERSION_CODE.aab"
+          jarsigner -verify "$RUNNER_TEMP/tactix11-$VERSION_CODE.aab" | grep -q "jar verified"
+          rm "$KEYSTORE_FILE"
+          echo "Versión $VERSION_CODE lista. Bajala de Artifacts, descomprimí el .zip y subí el .aab a Play Console." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: steps.firma.outputs.si == 'true'
+        with:
+          name: tactix11-play-aab
+          path: ${{ runner.temp }}/tactix11-*.aab
+          if-no-files-found: error

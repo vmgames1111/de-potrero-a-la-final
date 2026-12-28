@@ -688,15 +688,51 @@ function sedeEnd(win,r={}){const S=SEDE;G=null;clearInterval(tick);if(!S)return 
   persist();sfx("bad");
   return modal(`<h2>${r.quit?T("hQuitT"):T("lostM")}</h2>${score}<p>${T("sedeLostP")}</p><button class="bigbtn" data-act="sedeagain" data-v="${S.i}:${S.n}">${T("sedeAgain",{n:fmtN(SEDES[S.i][2])})}</button><button class="bigbtn ghost" data-act="closerender">${T("continue")}</button>${repBtn()}`)}
 
+/* ===== compras con plata (js/iap.js) =====
+   En la versión de prueba (theme.json: testTools) se entregan sin cobrar. La versión de Play las cobra con Google. */
+const IAP=window.NativeIAP||{on:false},IAP_SIM=!!D.testTools,IAP_USD={prem:"2,99 USD",c1:"0,99 USD",c2:"3,99 USD",g1:"1,99 USD",evpass:"1 USD"};
+const iapPrice=k=>esc((!IAP_SIM&&IAP.on&&IAP.price(k))||IAP_USD[k]);
+function iapGrant(k){
+  if(k==="prem"){save.noAds=true;save.coins+=3000;save.packs=(save.packs||0)+1;save.dtPacks=(save.dtPacks||0)+1}
+  if(k==="c1")save.coins+=1000;
+  if(k==="c2"){save.coins+=5000;addLives(3)}
+  if(k==="g1")save.gems=(save.gems||0)+GEM.buy;
+  if(k==="evpass")evState().pass=true;
+  if(GEM.packs[k])save.gems=(save.gems||0)+GEM.packs[k]}
+// entrega una compra pagada una sola vez: el token queda en la partida junto con el premio, y recién después se le avisa a Google
+async function iapDeliver(p){const seen=save.iap||[],fresh=!seen.includes(p.token);
+  if(fresh){if(p.key==="prem"&&p.ack)save.noAds=true; // ya entregada antes de reinstalar: vuelve Premium, sin repetir las monedas
+    else iapGrant(p.key);save.iap=[...seen,p.token].slice(-60);persist()}
+  await IAP.finish(p).catch(()=>{}); // si falla, iapSync lo vuelve a intentar
+  return fresh}
+let iapBusy=false;
+async function iapBuy(k){
+  if(k==="prem"&&save.noAds)return;
+  const done=()=>{sfx("coin");if(k==="evpass")evModal("prz");else render()};
+  if(IAP_SIM){iapGrant(k);persist();return done()}
+  if(!IAP.on)return banner(T("iapErr"),"small bad");
+  if(iapBusy)return;iapBusy=true;
+  try{await iapDeliver(await IAP.buy(k));done()}
+  catch(e){const c=e&&e.code;
+    if(c==="PURCHASE_PENDING")modal(`<h2>${T("iapPendT")}</h2><p>${T("iapPendP")}</p><button class="bigbtn" data-act="close">${T("close")}</button>`);
+    else if(c==="ITEM_ALREADY_OWNED"){iapBusy=false;await iapSync()}
+    else if(c!=="USER_CANCELED")banner(T("iapErr"),"small bad")}
+  finally{iapBusy=false}}
+// al abrir, al volver a la app y cuando Google avisa: entrega lo pagado que quedó sin entregar
+async function iapSync(){if(IAP_SIM||!IAP.on||iapBusy)return;iapBusy=true;let n=0;
+  try{for(const p of await IAP.owned())if(await iapDeliver(p))n++}catch(e){}finally{iapBusy=false}
+  if(n){sfx("coin");banner(T("iapGot"));if(!G&&save.onb&&!document.querySelector(".veil"))render()}}
+async function iapStart(){if(IAP_SIM||!IAP.on)return;await IAP.init(iapSync);await iapSync();await IAP.loadPrices().catch(()=>{})}
+
 /* ===== tienda ===== */
 function shop(){return `${topbar()}<div class="sect">${T("navShop")}</div><div class="list">
-  <div class="offer prem">${IC("trofeo")}<div><b>${T("shopPremium")}</b><small>${T("shopPremiumD")}</small><small class="odds">${oddsTx()}</small><small class="gp">+${IC("gema")}${GEM.packs.prem}</small></div><button class="bigbtn gold" data-act="buy" data-v="prem" ${save.noAds?"disabled":""}>${save.noAds?T("bought"):"2,99 USD"}</button></div>
-  <div class="offer">${IC("moneda")}<div><b>${T("shopCoins1")}</b><small>${T("shopCoins1D")} <span class="gp">+${IC("gema")}${GEM.packs.c1}</span></small></div><button class="bigbtn" data-act="buy" data-v="c1">0,99 USD</button></div>
-  <div class="offer">${IC("moneda")}<div><b>${T("shopCoins2")}</b><small>${T("shopCoins2D")} <span class="gp">+${IC("gema")}${GEM.packs.c2}</span></small></div><button class="bigbtn" data-act="buy" data-v="c2">3,99 USD</button></div>
-  <div class="offer gemo">${IC("gema")}<div><b>${T("shopGems",{n:GEM.buy})}</b><small>${T("shopGemsD")}</small></div><button class="bigbtn gemb" data-act="buy" data-v="g1">1,99 USD</button></div>
+  <div class="offer prem">${IC("trofeo")}<div><b>${T("shopPremium")}</b><small>${T("shopPremiumD")}</small><small class="odds">${oddsTx()}</small><small class="gp">+${IC("gema")}${GEM.packs.prem}</small></div><button class="bigbtn gold" data-act="buy" data-v="prem" ${save.noAds?"disabled":""}>${save.noAds?T("bought"):iapPrice("prem")}</button></div>
+  <div class="offer">${IC("moneda")}<div><b>${T("shopCoins1")}</b><small>${T("shopCoins1D")} <span class="gp">+${IC("gema")}${GEM.packs.c1}</span></small></div><button class="bigbtn" data-act="buy" data-v="c1">${iapPrice("c1")}</button></div>
+  <div class="offer">${IC("moneda")}<div><b>${T("shopCoins2")}</b><small>${T("shopCoins2D")} <span class="gp">+${IC("gema")}${GEM.packs.c2}</span></small></div><button class="bigbtn" data-act="buy" data-v="c2">${iapPrice("c2")}</button></div>
+  <div class="offer gemo">${IC("gema")}<div><b>${T("shopGems",{n:GEM.buy})}</b><small>${T("shopGemsD")}</small></div><button class="bigbtn gemb" data-act="buy" data-v="g1">${iapPrice("g1")}</button></div>
   <div class="offer">${IC("corazon")}<div><b>${T("shopRefill")}</b><small>${T("shopRefillD",{n:LMAX})}</small></div><button class="bigbtn" data-act="buy" data-v="refill">${IC("moneda")} 300</button></div></div>
   <div class="sect">${T("cardsShort")}</div><div class="list"><div class="offer"><span class="pk-ic big"></span><div><b>${T("packT")}</b><small>${T("packD")}</small><small class="odds">${oddsTx()}</small></div><button class="bigbtn" data-act="packbuy">${IC("moneda")} ${D.packPrice||300}</button></div><div class="offer"><span class="pk-ic big dtb"></span><div><b>${T("dtPackT")}</b><small>${T("onlyDt")}</small><small class="odds">${oddsTx()}</small></div><button class="bigbtn" data-act="packbuy" data-v="dt">${IC("moneda")} ${D.packPrice||300}</button></div>
-  <button class="offer" data-act="${(save.packs||0)>0?"pack":"album"}">${IC("estrella")}<div><b>${T("albumT")}</b><small>${T("packs",{n:save.packs||0})}</small></div></button></div>${cosSection("grass","shopGrass")}${cosSection("kit","shopKits")}${cosSection("board","shopBoards")}<p class="note">${T("fakeBuy")}</p>`}
+  <button class="offer" data-act="${(save.packs||0)>0?"pack":"album"}">${IC("estrella")}<div><b>${T("albumT")}</b><small>${T("packs",{n:save.packs||0})}</small></div></button></div>${cosSection("grass","shopGrass")}${cosSection("kit","shopKits")}${cosSection("board","shopBoards")}${IAP_SIM?`<p class="note">${T("fakeBuy")}</p>`:""}`}
 
 /* ===== perfil: logros, idioma, país y accesibilidad ===== */
 function profile(){const c=cname(save.country||"AR");
@@ -706,7 +742,7 @@ function profile(){const c=cname(save.country||"AR");
   <button class="opt" data-act="picklang"><span class="fl">${(LANGS.find(x=>x[0]===save.lang)||LANGS[0])[2]}</span><div>${T("language")}<small>${(LANGS.find(x=>x[0]===save.lang)||LANGS[0])[1]}</small></div></button>
   ${googleRow()}</div>
   <div class="sect">${T("chatT")}</div><div class="opts">${[["free","chatFree"],["phrases","chatPhr"],["off","chatOff"]].map(([k,l])=>`<button class="opt" data-act="chatset" data-v="${k}" aria-pressed="${chatMode()===k}" ${k==="free"&&isMinor()?"disabled":""}><div>${T(l)}<small>${T(l+"D")}</small></div></button>`).join("")}</div>${isMinor()?`<p class="note">${T("chatMinor")}</p>`:""}
-  <div class="sect">${T("a11y")}</div>${a11yOpts()}${D.testTools?`<button class="bigbtn ghost" data-act="reset" style="margin-top:18px">${T("resetB")}</button>`:""}<p class="note">${rulesA()} · ${privA()}</p><p class="note"><button class="lnk" data-act="blklist">${T("blkList")}</button> · <button class="lnk" data-act="delacc">${T("delAcc")}</button></p><p class="note">${T("version")} ${esc(String(D.version||""))}</p>`}
+  <div class="sect">${T("a11y")}</div>${a11yOpts()}${D.testTools?`<button class="bigbtn ghost" data-act="reset" style="margin-top:18px">${T("resetB")}</button>`:""}<p class="note">${rulesA()} · ${privA()}</p><p class="note"><button class="lnk" data-act="blklist">${T("blkList")}</button> · <button class="lnk" data-act="delacc">${T("delAcc")}</button></p><p class="note">${T(D.testTools?"version":"versionR")} ${esc(String(D.version||""))}</p>`}
 
 /* ===== preguntas sin repetir, según dificultad ===== */
 function pickQ(d,key="m"){const local=LOCAL_AR.length&&Math.random()<.25,pool=local?LOCAL_AR:GENERAL,seen=new Set(save.seen[key]||[]);
@@ -1185,7 +1221,7 @@ function evModal(tab){if(!evOn())return evOff();const s=evState(),e=curEv(),ms=e
     const cls=`${row==="v"?"vip":""} ${got?"got":ok&&!lock?"now":""} ${lock?"lk":""}`;return przCell(c,cls,ok&&!got&&!lock?row+i:"")};
   const cols=EVD.tiers.map((t,i)=>`<div class="evc2">${col("f",i)}<div class="evmk ${s.pts>=t?"on":""}">${t}</div>${col("v",i)}</div>`).join("");
   modal(hd+`<div class="evrows"><div class="evlab"><span class="free">${IC("pelota")}${T("evFree")}</span><span class="vip">${IC("estrella")}${T("evPass")}</span></div><div class="evscroll"><div class="evbar"><i style="width:${Math.min(100,s.pts/max*100)}%"></i></div>${cols}</div></div>
-  ${s.pass?"":`<div class="evcta">${IC("estrella")}<div><b>${T("evPassT")}</b><p>${T("evPassD")}</p><small class="odds">${oddsTx()}</small></div></div><button class="bigbtn gold" data-act="evpass">${T("evPassBuy")}</button><button class="bigbtn gemb sm" data-act="evpassg">${T("evPassGems")} ${IC("gema")}${GEM.pass}</button>`}<button class="bigbtn ghost" data-act="closerender">${T("back")}</button>`);
+  ${s.pass?"":`<div class="evcta">${IC("estrella")}<div><b>${T("evPassT")}</b><p>${T("evPassD")}</p><small class="odds">${oddsTx()}</small></div></div><button class="bigbtn gold" data-act="evpass">${T("evPassT")} · ${iapPrice("evpass")}</button><button class="bigbtn gemb sm" data-act="evpassg">${T("evPassGems")} ${IC("gema")}${GEM.pass}</button>`}<button class="bigbtn ghost" data-act="closerender">${T("back")}</button>`);
   const sc=document.querySelector(".evscroll"),nx=document.querySelector(".evr.now")||document.querySelectorAll(".evr.got");if(sc){const el=nx&&(nx.length===undefined?nx:nx[nx.length-1]);if(el)sc.scrollLeft=Math.max(0,el.closest(".evc2").offsetLeft-60)}}
 function evClaim(v){const s=evState(),e=curEv(),row=v[0],i=+v.slice(1);if(s.pts<EVD.tiers[i])return;
   const from=document.querySelector(`.evr[data-v="${v}"]`);let c;
@@ -1217,6 +1253,7 @@ function onBack(){if(document.querySelector(".vm,.title,.loader"))return;
   if(tab!=="inicio"){tab="inicio";return render()}
   const now=Date.now();if(now-backAt<2000){if(CAP.App)CAP.App.exitApp();return}backAt=now;banner(T("backExit"),"small")}
 if(CAP.App)CAP.App.addListener("backButton",onBack);
+if(CAP.App)CAP.App.addListener("resume",()=>{iapSync()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")onBack()});
 
 /* ===== cartas jugador: salen en sobres; cada jugador tiene un poder y la rareza da los usos =====
@@ -1658,7 +1695,7 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-tab],[data
   if(a==="evq"){closeModal();return startEvQ()}
   if(a==="evpassg"){const e=evState();if(e.pass)return;if((save.gems||0)<GEM.pass)return needGems();save.gems-=GEM.pass;e.pass=true;persist();sfx("coin");return evModal("prz")}
   if(a==="gems")return gemsInfo();
-  if(a==="evpass"){const e=evState();e.pass=true;persist();sfx("coin");return evModal("prz")}
+  if(a==="evpass"){if(evState().pass)return;return iapBuy("evpass")}
   if(a==="packopen")return packOpen(v==="dt");
   if(a==="packbuy")return buyPack(v==="dt");
   if(a==="album")return album();
@@ -1702,7 +1739,7 @@ document.addEventListener("click",e=>{const t=e.target.closest("[data-tab],[data
   if(a==="gcloud"){closeModal();return useCloud(gPend)}
   if(a==="glocal"){closeModal();return gKeep()}
   if(a==="adlife")return fakeAd("rewarded",()=>{addLives(1);persist();render()});
-  if(a==="buy"){if(v==="prem"){if(save.noAds)return;save.noAds=true;save.coins+=3000;save.gems=(save.gems||0)+GEM.packs.prem;save.packs=(save.packs||0)+1;save.dtPacks=(save.dtPacks||0)+1}if(GEM.packs[v]&&v!=="prem")save.gems=(save.gems||0)+GEM.packs[v];if(v==="c1")save.coins+=1000;if(v==="g1")save.gems=(save.gems||0)+GEM.buy;if(v==="c2"){save.coins+=5000;addLives(3)}
+  if(a==="buy"){if(v!=="refill")return iapBuy(v);
     if(v==="refill"){if(save.lives>=LMAX)return modal(`<h2>${T("livesFullT")}</h2><p>${T("livesFullP",{n:LMAX})}</p><button class="bigbtn" data-act="close">${T("close")}</button>`);if(save.coins<300)return needCoins();save.coins-=300;addLives(5)}
     persist();sfx("coin");return render()}
   if(a==="reset")return modal(`<h2>${T("resetT")}</h2><p>${T("resetP")}</p><button class="bigbtn ghost" data-act="close">${T("cancel")}</button><button class="bigbtn danger" data-act="resetyes">${T("resetYes")}</button>`);
@@ -1818,6 +1855,7 @@ document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.tar
 setInterval(()=>{if(!G&&save.lives<5){const b=save.lives;regen();if(save.lives!==b&&document.querySelector(".top"))render()}},60e3);
 if(D.testTools)window.__t={panorama:(i,l)=>panorama(ZS[i],i,l,()=>{}),g:()=>G,reward:(c,o)=>rewardFx(c,o),chest:w=>chestOpen(w),coins:(el,n)=>{const c=save.coins;save.coins+=n;persist();coinFly(el,c,save.coins)},login:()=>loginModal()};
 applyCos();applyFrame();
+setTimeout(iapStart,1500);
 // con Google: Firebase se carga al rato de abrir para traer o subir el progreso
 if(save.gAcc&&ONLINE.enabled)setTimeout(()=>loadDuel().catch(()=>{}),2500);
 if(sessionStorage.getItem("gSynced")){sessionStorage.removeItem("gSynced");setTimeout(()=>banner(T("gSynced")),1500)}

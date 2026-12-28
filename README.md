@@ -33,12 +33,42 @@ Para cambiar de temática o sumar un país, se agregan o editan estos JSON. El c
 - **iPhone:** en pausa hasta publicar en Google Play; solo se compila a mano (pestaña Actions, "Compilar iPhone"). Sin cuenta de Apple solo comprueba que compila. Con los secretos de abajo, la firma y la sube a TestFlight, y se instala desde la app TestFlight del iPhone.
 - **Web:** `npm run serve` y abrir http://localhost:8080, o descargar el artefacto `de-potrero-a-la-final-web`.
 
+## Versión para Google Play (.aab)
+
+"Versión para Google Play" (pestaña Actions) compila y firma la `.aab` en cada cambio de `main` y también a mano con **Run workflow**. Se baja de Artifacts (`tactix11-play-aab`). El número de versión sube solo.
+
+Secretos (Settings → Secrets and variables → Actions). Sin los dos primeros no compila nada:
+
+| Secreto | Qué es |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | La clave de subida (`tactix11-subida.jks`) en base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | Su contraseña |
+| `GOOGLE_SERVICES_JSON` | Contenido completo de `google-services.json` (app de Android `com.tactix.trivia` en Firebase). Lo usa también el APK de prueba |
+
+La clave nunca va en el repositorio. Si se pierde, se pide otra en Play Console → Firma de apps de Play → Solicitar restablecimiento de la clave de subida.
+
+Esta versión apaga `testTools` (`scripts/web-play.mjs`): compras reales, sin "Empezar de cero" ni textos de prueba. El APK de prueba lo deja prendido y entrega las compras sin cobrar.
+
+### Compras
+
+`www/js/iap.js` habla con Google Play y `iapGrant` (`www/js/game.js`) dice qué entrega cada producto. Los IDs tienen que existir y estar activos en Play Console:
+
+| ID en Play | Código | Se puede repetir |
+| --- | --- | --- |
+| `premium` | `prem` | No |
+| `monedas_1000` | `c1` | Sí |
+| `monedas_5000` | `c2` | Sí |
+| `gemas_50` | `g1` | Sí |
+| `pase_evento` | `evpass` | Sí |
+
+El premio se entrega primero y después se le avisa a Google. Si la app se cierra en el medio, se entrega al volver a abrirla. Las compras se comprueban solo en el teléfono: para validarlas en un servidor hacen falta las functions (plan Blaze).
+
 ## Antes de publicar en Google Play
 
 - [ ] Reemplazar los IDs de prueba de AdMob (`www/js/ads.js` y `android/app/src/main/AndroidManifest.xml`) por los reales y poner `TESTING=false`.
 - [ ] Configurar el mensaje de consentimiento (Europa y Reino Unido) en AdMob, sección Privacidad y mensajes.
 - [ ] Política de privacidad publicada (Tiiny Host) y formulario de Seguridad de los datos.
-- [ ] Ícono, pantalla de inicio y firma de la versión release.
+- [ ] Ícono y pantalla de inicio.
 - [ ] Ilustraciones finales en estilo animé shonen.
 
 ## Chat de duelos y denuncias

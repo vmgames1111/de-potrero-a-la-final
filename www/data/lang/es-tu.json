@@ -1,4 +1,5 @@
 {
+ "iapErr": "No se pudo completar la compra. Prueba de nuevo en un rato.",
  "dtLiveGone": "{n} se desconectó",
  "dtLiveQuit": "{n} abandonó",
  "dtLiveSolo": "Sigues solo: sus jugadas cuentan como falladas",
