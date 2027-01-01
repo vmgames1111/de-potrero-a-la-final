@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# WorkManager (lo usa AdMob) crea su base de datos por reflexión apenas abre la app.
+# Su regla no pide conservar el constructor y R8 lo borraba: la versión de Play se cerraba al abrir.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
